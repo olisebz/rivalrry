@@ -7,7 +7,12 @@ extension Match {
     /// Unconfirmed matches never count (plan.md §0). Local matches the friend imported themselves don't
     /// count either, so nothing counts twice (plan.md §6.3).
     var countsTowardRecord: Bool {
-        (status == .local && localOnly != .duplicate) || status == .confirmed
+        !rankingOnly && ((status == .local && localOnly != .duplicate) || status == .confirmed)
+    }
+
+    /// Rankings (S7) also count confirmed matches between friends without you.
+    var countsInRankings: Bool {
+        countsTowardRecord || (rankingOnly && status == .confirmed)
     }
 
     func includes(_ player: Player) -> Bool {

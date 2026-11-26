@@ -111,11 +111,12 @@ enum Elo {
         return "Elo \(text(mine)) vs \(text(theirs))"
     }
 
-    static func table(for matches: [Match]) -> EloTable {
+    /// `counting`: which matches count; Rankings pass `countsInRankings`.
+    static func table(for matches: [Match], counting: (Match) -> Bool = \.countsTowardRecord) -> EloTable {
         var table = EloTable()
         // Same date: the one entered first counts first, so the order never changes between runs.
         let ordered = matches
-            .filter(\.countsTowardRecord)
+            .filter(counting)
             .sorted { ($0.date, $0.createdAt, $0.id.uuidString) < ($1.date, $1.createdAt, $1.id.uuidString) }
         for match in ordered {
             apply(match, to: &table)

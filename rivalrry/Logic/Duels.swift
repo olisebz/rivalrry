@@ -19,7 +19,8 @@ extension Match {
     /// 1v1 and Team: one duel against every player on the other side. Partners are no duel.
     /// Race: one duel against every other participant, by finishing place.
     func duels(for player: Player) -> [Duel] {
-        guard countsTowardRecord else { return [] }
+        // Matches between friends without you only matter for their own duels (Rankings).
+        guard countsInRankings else { return [] }
         if mode == .race { return isValidRace ? raceDuels(for: player) : [] }
         guard let mySide = side(of: player),
               let result else { return [] }

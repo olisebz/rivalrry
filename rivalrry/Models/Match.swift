@@ -62,6 +62,9 @@ final class Match {
     var deletionRequestData: Data?
     /// "Local only" after linking (plan.md §6.3).
     var localOnly: LocalOnlyReason?
+    /// A confirmed match between friends without you (Phase 4). Only counts in Rankings, not in your
+    /// record, stats or lists.
+    var rankingOnly: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \MatchParticipant.match)
     var participants: [MatchParticipant] = []

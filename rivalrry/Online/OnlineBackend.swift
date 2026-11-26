@@ -81,6 +81,9 @@ protocol OnlineBackend: AnyObject {
 
     /// Matches you take part in, created by anyone.
     func fetchMatches() async throws -> [MatchRecord]
+    /// Matches between your friends without you (Rankings, Phase 4): every participant is one of `userIDs`
+    /// and you aren't in it. In any status; the responses decide whether they count.
+    func fetchMatches(among userIDs: [String]) async throws -> [MatchRecord]
     /// Creates or updates your match. Throws `.notAllowed` if someone else created it.
     func saveMatch(_ record: MatchRecord) async throws
     /// Deletes your match and its responses. Throws `.notAllowed` if someone else created it.
@@ -206,6 +209,20 @@ final class InMemoryBackend: OnlineBackend {
         try checkConnection()
         let me = try await currentUserID()
         return matches.values.filter { $0.userIDs.contains(me) }.sorted { $0.date > $1.date }
+    }
+
+    func fetchMatches(among userIDs: [String]) async throws -> [MatchRecord] {
+        try checkConnection()
+        let me = try await currentUserID()
+        let allowed = Set(userIDs)
+        return matches.values
+            .filter { !$0.userIDs.contains(me) && !$0.userIDs.isEmpty && Set($0.userIDs).isSubset(of: allowed) }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// A match another user logged, as if it came from their device (tests and test users).
+    func receive(_ record: MatchRecord) {
+        matches[record.id] = record
     }
 
     func saveMatch(_ record: MatchRecord) async throws {
@@ -337,6 +354,43 @@ final class InMemoryBackend: OnlineBackend {
     }
 }
 
+extension InMemoryBackend {
+    /// Confirmed matches between the test users without you (Rankings, Phase 4).
+    static func testUsersMatches(now: Date = Date()) -> ([MatchRecord], [MatchResponse]) {
+        typealias Game = (daysAgo: Double, a: [String], b: [String], sets: [(Int, Int)])
+        let badminton: [Game] = [
+            (3, ["test-max"], ["test-tom"], [(21, 15), (21, 18)]),
+            (6, ["test-tom"], ["test-lukas"], [(21, 19), (18, 21), (21, 16)]),
+            (9, ["test-max"], ["test-lukas"], [(21, 12), (21, 14)]),
+            (12, ["test-lukas"], ["test-tom"], [(21, 17), (21, 19)]),
+            (40, ["test-tom"], ["test-max"], [(21, 18), (21, 19)]),
+        ]
+        let padel: [Game] = [
+            (2, ["test-max", "test-tom"], ["test-lukas", "test-jonas"], [(6, 4), (6, 3)]),
+            (8, ["test-lukas", "test-jonas"], ["test-max", "test-tom"], [(6, 2), (3, 6), (6, 4)]),
+            (15, ["test-max", "test-lukas"], ["test-tom", "test-jonas"], [(6, 4), (7, 5)]),
+        ]
+        var records: [MatchRecord] = []
+        var responses: [MatchResponse] = []
+        for (sport, games) in [(SportType.badminton, badminton), (.padel, padel)] {
+            for game in games {
+                let date = now.addingTimeInterval(-game.daysAgo * 86_400)
+                let record = MatchRecord(
+                    id: UUID(), creatorUserID: game.a[0], version: 1, sportType: sport,
+                    mode: game.a.count > 1 ? .team : .oneVsOne, date: date, bestOf: 3,
+                    participants: game.a.map { .init(userID: $0, side: .a) } + game.b.map { .init(userID: $0, side: .b) },
+                    sets: game.sets.enumerated().map { .init(index: $0.offset, scoreA: $0.element.0, scoreB: $0.element.1) },
+                    createdAt: date, updatedAt: date)
+                records.append(record)
+                responses += record.opponentUserIDs.map {
+                    MatchResponse(matchID: record.id, matchVersion: 1, userID: $0, kind: .confirm, createdAt: date)
+                }
+            }
+        }
+        return (records, responses)
+    }
+}
+
 extension EnvironmentValues {
     /// The backend for all online features (Phase 3).
     @Entry var onlineBackend: any OnlineBackend = InMemoryBackend.shared
@@ -354,6 +408,7 @@ extension InMemoryBackend {
     /// status can be tried in the simulator. Max, Tom and Lukas accept requests right away; Jonas sends
     /// you one and has logged a Badminton match with you. Your matches and changes: Max confirms, Tom
     /// rejects, Lukas never answers. Deletion requests: Max approves, Tom declines.
+    /// For Rankings they have confirmed matches with each other: Badminton 1v1 and Padel doubles.
     static func withTestUsers(userID: String = "local-user") -> InMemoryBackend {
         let users = [
             OnlineProfile(userID: "test-max", username: "max_keller", name: "Max Keller", colorHex: "4F6BED"),
@@ -367,11 +422,12 @@ extension InMemoryBackend {
             participants: [.init(userID: "test-jonas", side: .a), .init(userID: userID, side: .b)],
             sets: [.init(index: 0, scoreA: 21, scoreB: 17), .init(index: 1, scoreA: 21, scoreB: 19)],
             createdAt: Date(), updatedAt: Date())
+        let (friendsMatches, friendsResponses) = testUsersMatches()
         return InMemoryBackend(
             userID: userID, profiles: users,
             requests: [FriendRequest(fromUserID: "test-jonas", toUserID: userID)],
             autoAccepting: ["test-max", "test-tom", "test-lukas"],
-            matches: [jonasMatch],
+            matches: [jonasMatch] + friendsMatches, responses: friendsResponses,
             autoResponses: ["test-max": (.confirm, nil), "test-tom": (.reject, "It was 21–19, not 21–17")])
     }
 }

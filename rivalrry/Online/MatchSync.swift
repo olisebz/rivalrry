@@ -222,10 +222,60 @@ enum MatchSync {
 
         // 4. Matches others deleted disappear here too.
         let onlineIDs = Set(records.map(\.id))
-        for match in local where !deletedIDs.contains(match.id) && match.status != .local
+        for match in local where !deletedIDs.contains(match.id) && match.status != .local && !match.rankingOnly
             && match.createdBy?.isMe != true && !onlineIDs.contains(match.id) {
             context.delete(match)
         }
+
+        // 5. Confirmed matches between your friends without you, for Rankings.
+        try await syncFriendsMatches(me: me, players: playersByUserID, local: local, context: context, backend: backend)
+    }
+
+    /// Downloads the confirmed matches among your online friends (Phase 4, Rankings). They are kept as
+    /// `rankingOnly` matches; ones that were deleted or aren't confirmed (anymore) disappear.
+    private static func syncFriendsMatches(me: Player, players: [String: Player], local: [Match],
+                                           context: ModelContext, backend: any OnlineBackend) async throws {
+        let friendIDs = players.filter { !$0.value.isMe }.map(\.key).sorted()
+        var keep: Set<UUID> = []
+        if !friendIDs.isEmpty {
+            let records = try await backend.fetchMatches(among: friendIDs)
+            let responses = try await backend.fetchResponses(matchIDs: records.map(\.id))
+            var localByID = Dictionary(local.filter(\.rankingOnly).map { ($0.id, $0) }) { first, _ in first }
+            for record in records {
+                guard DeletionRequest(record: record, responses: responses)?.isApproved != true,
+                      let confirmed = confirmedVersion(of: record, responses: responses) else { continue }
+                let match: Match
+                if let existing = localByID[record.id] {
+                    match = existing
+                    if existing.version != confirmed.version {
+                        replaceContent(of: existing, with: confirmed, players: players, context: context)
+                    }
+                } else {
+                    match = Match(sportType: confirmed.sportType)
+                    match.id = record.id
+                    match.rankingOnly = true
+                    context.insert(match)
+                    localByID[record.id] = match
+                    replaceContent(of: match, with: confirmed, players: players, context: context)
+                }
+                match.status = .confirmed
+                keep.insert(record.id)
+            }
+        }
+        for match in local where match.rankingOnly && !keep.contains(match.id) {
+            context.delete(match)
+        }
+    }
+
+    /// The version of a match that counts: a confirmed change, else the match itself if it's confirmed.
+    static func confirmedVersion(of record: MatchRecord, responses: [MatchResponse]) -> MatchRecord? {
+        if let proposed = record.proposedChange,
+           MatchConfirmation(record: proposed, responses: responses).status == .confirmed {
+            var effective = proposed
+            effective.proposedChanges = []
+            return effective
+        }
+        return MatchConfirmation(record: record, responses: responses).status == .confirmed ? record : nil
     }
 
     private static func upload(_ matches: [Match], backend: any OnlineBackend) async throws {

@@ -90,6 +90,11 @@ extension PlayerGroup {
     /// The group's matches (agreed with the user): every match where all participants are members,
     /// wherever it was logged. Newest first.
     func matches(in matches: [Match]) -> [Match] {
+        rankingMatches(in: matches).filter { !$0.rankingOnly }
+    }
+
+    /// The group's matches including those between members without you (group ranking).
+    func rankingMatches(in matches: [Match]) -> [Match] {
         let memberIDs = Set(members.map(\.id))
         return matches
             .filter { match in

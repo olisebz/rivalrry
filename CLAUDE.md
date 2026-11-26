@@ -108,6 +108,10 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - S8 (agreed): members who aren't your friends = one grey line "and 2 others" below the member rows.
   Group matches (S8 "Recent Matches", later the group ranking) = every match where all participants are
   members, wherever it was logged (no group ID on matches).
+- Rankings (agreed): friends' matches without you are stored as `Match` with `rankingOnly = true` (they don't
+  count in `countsTowardRecord`, only in `countsInRankings`, and aren't shown in lists). A group ranking uses
+  only the group's matches (each group is its own league); "All Friends" uses all matches. Local friends count
+  in your rankings. Listed: everyone with at least one match in that sport + mode, and you always.
 - Reuse `Logic/Elo.swift` (already per sport + mode group, `Elo.table`) and the S9 Elo table views.
 
 ## Way of working
@@ -127,7 +131,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   5 "Score Margin", "Activity", sport tiles · 6 S5 Quick Add · 7 Custom sports · extra: "Elo" in Profile.
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
-  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max").
+  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift`.
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the
