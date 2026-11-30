@@ -41,16 +41,17 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
         matches; deleting a sport deletes its matches.
 
 ## Where we stand
-- Phase 1, Phase 2 and Phase 3 are done. 303 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests`
-  check the "Done when" criteria of plan.md §8).
+- Phase 1, 2, 3 and 4 are done. 347 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
+  `PhaseFourDoneTests` check the "Done when" criteria; Phase 4's was agreed with the user, see below).
 - No paid Apple Developer account yet (the user is getting one). All online features run behind the
   `OnlineBackend` protocol (`Online/OnlineBackend.swift`) on `InMemoryBackend`; there is no CloudKit yet.
   Everything that needs the account (signing, `CloudKitBackend`, push notifications incl. "Remind", S9
   "Notifications", Universal Links, "Delete Account", TestFlight) is **Phase 3b** in plan.md §8. It
   starts only when the user says the account is active.
-- Not checked visually in the simulator yet: most Phase 2 and Phase 3 screens (rendered as previews only:
-  Elo table, S4 Add Friend, S6 Requests with a friend request). Suggest a quick simulator check to the
-  user before or during Phase 4.
+- Not checked visually in the simulator yet: most Phase 2, 3 and 4 screens (rendered as previews only, light
+  mode: Elo table, S4 Add Friend, S6 Requests, S1 Groups, New Group, S8, S7 Rankings, Best Duos). Suggest a
+  simulator check (incl. dark mode) to the user before Phase 5.
+- Next: Phase 5 ("Extras", plan.md §8). Start only when the user says so; clarify scope and a "Done when" first.
 
 ## Phase 3: what exists (keep these decisions)
 - Files: `Online/` = `OnlineBackend` + `InMemoryBackend`, `ProfileSync`, `OnlineFriends` (friend requests),
@@ -82,7 +83,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   sends you one and has logged a Badminton match with you. Max confirms your matches/changes and approves
   deletions, Tom rejects/declines ("It was 21–19, not 21–17"), Lukas never answers.
 
-## Next: Phase 4 ("Groups & Rankings", plan.md §8, S7, S8)
+## Phase 4: what exists ("Groups & Rankings", plan.md §8, S7, S8; keep these decisions)
 - Agreed with the user (keep these decisions):
   - Groups are shared online through `OnlineBackend` like friends/matches. Members see the group;
     "Leave Group" removes you for everyone. Local friends can be members, but only online members get the group.
@@ -134,7 +135,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   5 "Score Margin", "Activity", sport tiles · 6 S5 Quick Add · 7 Custom sports · extra: "Elo" in Profile.
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
-  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`) · 7 "Best Duos" + "Your Best Partner".
+  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`) · 7 "Best Duos" + "Your Best Partner" · 8 `PhaseFourDoneTests`.
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the
