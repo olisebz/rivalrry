@@ -27,7 +27,8 @@ struct RivalSnapshotTests {
         #expect(snapshot.name == "Max")
         #expect(snapshot.initials == "MK")
         #expect(snapshot.colorHex == f.max.colorHex)
-        #expect(snapshot.recordText == "3 – 2")
+        #expect(snapshot.recordText == "3 – 2 – 1")
+        #expect(snapshot.leader == 1)
         #expect(snapshot.draws == 1)
         #expect(snapshot.lastMatch == .init(sportName: "Football", symbolName: Sport(.football).symbolName,
                                             scoreText: "1 – 1", outcome: "draw", date: last.date))
@@ -53,5 +54,15 @@ struct RivalSnapshotTests {
     @Test func withoutAppGroupNothingHappens() throws {
         try RivalSnapshotStore.write(nil, to: nil)
         #expect(RivalSnapshotStore.read(from: nil) == nil)
+    }
+
+    @Test func widgetLinkOpensTheFriend() {
+        let id = UUID()
+        let url = FriendLink.url(for: id)
+        #expect(url.absoluteString == "rivalrry://friend/\(id.uuidString)")
+        #expect(FriendLink.friendID(from: url) == id)
+        // Invite links and others aren't friend links.
+        #expect(FriendLink.friendID(from: Invite.url(for: "max_keller")) == nil)
+        #expect(FriendLink.friendID(from: URL(string: "rivalrry://friend/nope")!) == nil)
     }
 }

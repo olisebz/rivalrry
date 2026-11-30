@@ -13,13 +13,36 @@
   "files": [
     { "kind": "folder", "path": "rivalrry", "target-membership": [ "rivalrry" ] },
     { "kind": "folder", "path": "rivalrryTests", "target-membership": [ "rivalrryTests" ] },
+    { "kind": "folder", "path": "Shared", "target-membership": [ "RivalWidgetExtension", "rivalrry" ] },
     { "path": "rivalrry-logo.icon", "target-membership": [ "rivalrry/resources" ] },
     {
+      "kind": "folder",
+      "path": "RivalWidget",
+      "target-membership": [
+        "RivalWidgetExtension",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "RivalWidgetExtension",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    }, {
+      "kind": "group",
+      "name": "Frameworks",
+      "children": [
+        { "path": "/System/Library/Frameworks/WidgetKit.framework", "target-membership": [ "RivalWidgetExtension/frameworks" ] },
+        { "path": "/System/Library/Frameworks/SwiftUI.framework", "target-membership": [ "RivalWidgetExtension/frameworks" ] },
+      ],
+    }, {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/rivalrry.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/rivalrryTests.xctest", "id": "A7D452C830A9C74A00D6FDDB", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/RivalWidgetExtension.appex", "id": "A7F63C9930BE277F0020E2AF", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "rivalrry/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -29,10 +52,18 @@
       "id": "000000000000000100000000",
       "product": "Products/rivalrry.app",
       "product-type": "application",
+      "dependencies": [
+        "RivalWidgetExtension",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory",
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "rivalrry-logo",
@@ -103,6 +134,56 @@
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1",
         "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/rivalrry.app/rivalrry",
+      },
+    }, {
+      "name": "RivalWidgetExtension",
+      "id": "A7F63C9830BE277F0020E2AF",
+      "product": "Products/RivalWidgetExtension.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
+        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+        "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME": "WidgetBackground",
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": "RivalWidget/RivalWidget.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "DEVELOPMENT_TEAM": "2692N8LV96",
+        "ENABLE_APP_SANDBOX": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "RivalWidget/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "RIVALRRY",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+        "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": [
+          "$(inherited)",
+          "@executable_path/../Frameworks",
+          "@executable_path/../../../../Frameworks",
+        ],
+        "MACOSX_DEPLOYMENT_TARGET": "27.2",
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.oliverzengerpersonalteam.rivalrry.RivalWidget",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "REGISTER_APP_GROUPS": "YES",
+        "SDKROOT": "auto",
+        "SKIP_INSTALL": "YES",
+        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1",
+        "XROS_DEPLOYMENT_TARGET": "27.2",
       },
     },
   ],

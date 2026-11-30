@@ -3,6 +3,9 @@ import SwiftData
 
 /// S1 – Rivals: where you stand against whom (plan.md §4 S1).
 struct RivalsView: View {
+    /// Set by a widget tap: opens S2 of that friend, then goes back to `nil`.
+    @Binding var openFriendID: UUID?
+
     @Query(sort: \Player.createdAt) private var players: [Player]
     @Query private var matches: [Match]
     @Query private var groups: [PlayerGroup]
@@ -10,12 +13,13 @@ struct RivalsView: View {
     @State private var isAddingFriend = false
     @State private var isQuickAdding = false
     @State private var isAddingGroup = false
+    @State private var path = NavigationPath()
 
     private var me: Player? { players.first(where: \.isMe) }
     private var friends: [Player] { players.filter { !$0.isMe } }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if friends.isEmpty {
                     EmptyStateView(symbol: "person.2",
@@ -43,6 +47,11 @@ struct RivalsView: View {
                 GroupFormView()
             }
             .overlay(alignment: .bottomTrailing) { quickAddButton }
+            .onChange(of: openFriendID, initial: true) { _, id in
+                guard let id, let friend = friends.first(where: { $0.id == id }) else { return }
+                path = NavigationPath([friend])
+                openFriendID = nil
+            }
             .sheet(isPresented: $isQuickAdding) {
                 if let me { QuickAddView(me: me, friends: friends) }
             }
@@ -186,11 +195,11 @@ struct RivalsView: View {
 }
 
 #Preview("4 friends") {
-    RivalsView()
+    RivalsView(openFriendID: .constant(nil))
         .modelContainer(SampleData.container())
 }
 
 #Preview("Empty") {
-    RivalsView()
+    RivalsView(openFriendID: .constant(nil))
         .modelContainer(SampleData.container(filled: false))
 }

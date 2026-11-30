@@ -18,6 +18,9 @@ struct RootView: View {
     @AppStorage(Badges.seenStartedKey) private var seenBadgesStarted = false
     /// Newly unlocked badges, shown one after another (Phase 5).
     @State private var badgeQueue: [Badge] = []
+    @State private var tab = Tab.rivals
+    /// Friend from a widget tap (`rivalrry://friend/<id>`); RivalsView opens S2 and clears it.
+    @State private var openFriendID: UUID?
 
     /// All badges; their unlocked ids trigger the unlock animation.
     private var badges: [Badge] {
@@ -33,21 +36,32 @@ struct RootView: View {
 
     var body: some View {
         if isOnboarded {
-            TabView {
-                RivalsView()
+            TabView(selection: $tab) {
+                RivalsView(openFriendID: $openFriendID)
                     .tabItem { Label("Rivals", systemImage: "person.2") }
+                    .tag(Tab.rivals)
                 RequestsView()
                     .tabItem { Label("Requests", systemImage: "tray") }
                     // Badge = things you need to handle (plan.md §4 S6).
                     .badge(badgeCount)
+                    .tag(Tab.requests)
                 RankingsView()
                     .tabItem { Label("Rankings", systemImage: "trophy") }
+                    .tag(Tab.rankings)
                 ProfileView()
                     .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+                    .tag(Tab.profile)
             }
             // Active tab and system controls in accent green (design.md §2.2).
             .tint(Color.rvAccent)
-            .onOpenURL { url in invitation = Invite.username(from: url).map(Invitation.init) }
+            .onOpenURL { url in
+                if let friendID = FriendLink.friendID(from: url) {
+                    tab = .rivals
+                    openFriendID = friendID
+                } else {
+                    invitation = Invite.username(from: url).map(Invitation.init)
+                }
+            }
             .sheet(item: $invitation) { InviteSheet(username: $0.username) }
             // Sync when the app becomes active and when the connection comes back (plan.md §6.1 "Offline").
             .task(id: SyncTrigger(isActive: scenePhase == .active, isOnline: connectivity.isOnline)) {
@@ -90,6 +104,10 @@ struct RootView: View {
     RootView()
         .modelContainer(SampleData.container(filled: false))
         .defaultAppStorage(onboardedDefaults)
+}
+
+private enum Tab: Hashable {
+    case rivals, requests, rankings, profile
 }
 
 private struct SyncTrigger: Equatable {

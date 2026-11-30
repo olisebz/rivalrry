@@ -35,8 +35,11 @@ nonisolated struct RivalSnapshot: Codable, Equatable, Sendable {
     /// The sport you played most against them.
     let topSport: TopSport?
 
-    /// "12 – 8"
-    var recordText: String { "\(wins) – \(losses)" }
+    /// "12 – 8"; draws only when there are any: "12 – 8 – 1" (like the S1 card).
+    var recordText: String { draws > 0 ? "\(wins) – \(losses) – \(draws)" : "\(wins) – \(losses)" }
+
+    /// You lead, they lead or tied: decides the record colors (design.md §2.3).
+    var leader: Int { wins > losses ? 1 : wins < losses ? -1 : 0 }
 }
 
 /// Reads and writes the snapshot in the App Group container. Without the App Group (device builds
@@ -67,5 +70,17 @@ nonisolated enum RivalSnapshotStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(RivalSnapshot.self, from: data)
+    }
+}
+
+/// Tapping the widget opens S2 of that friend: `rivalrry://friend/<id>`.
+nonisolated enum FriendLink {
+    static func url(for friendID: UUID) -> URL {
+        URL(string: "rivalrry://friend/\(friendID.uuidString)")!
+    }
+
+    static func friendID(from url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == "rivalrry", url.host?.lowercased() == "friend" else { return nil }
+        return UUID(uuidString: url.lastPathComponent)
     }
 }
