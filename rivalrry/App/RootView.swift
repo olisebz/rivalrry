@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import WidgetKit
 
 /// Onboarding on first launch, then the tab bar: "Rivals", "Requests" (Phase 3), "Rankings" (Phase 4),
 /// "Profile" (plan.md §3).
@@ -57,6 +58,13 @@ struct RootView: View {
                 guard scenePhase == .active, connectivity.isOnline,
                       let me = players.first(where: \.isMe) else { return }
                 try? await online.syncAll(me: me, context: context)
+            }
+            // Home screen widget (Phase 5): new data only when something it shows changed.
+            .task(id: players.first(where: \.isMe).flatMap { RivalSnapshot.make(me: $0, matches: matches) }) {
+                let snapshot = players.first(where: \.isMe).flatMap { RivalSnapshot.make(me: $0, matches: matches) }
+                guard snapshot != RivalSnapshotStore.read() else { return }
+                try? RivalSnapshotStore.write(snapshot)
+                WidgetCenter.shared.reloadAllTimelines()
             }
             // A badge unlocks when its match counts: after "Save Match", or when an opponent confirms.
             .overlay { BadgeUnlockOverlay(queue: $badgeQueue) }

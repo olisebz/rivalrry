@@ -54,7 +54,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Phase 5 started (scope agreed, see below). Simulator check done (iPhone 18 Pro, light + dark) and its
   fixes made; not fixed (minor, left for later): "No user found." flashes in S4 search, S6 divider inset,
   S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
-  Rankings: a team match counts once in the record (races still as duels). Next: Phase 5 step 5 (widget).
+  Rankings: a team match counts once in the record (races still as duels). Next: Phase 5 step 5b (widget extension).
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
 - Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy
@@ -74,9 +74,13 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - CSV: S9 "Export Data" → share sheet `rivalrry-matches.csv`, one row per match: date, sport, mode,
   participants/teams, result (e.g. "21–17, 19–21, 21–15"), winner, status, note, location. Pending/Rejected
   included with status; `rankingOnly` and `duplicate` left out.
-- Widget: extension target + App Group, SwiftData store moved into the App Group container (migration of the
-  existing store). Small: biggest rival (most matches), initials + record "12–8". Medium: plus last match and
-  leading sport. Refreshes after saving a match; tap opens S2 of that friend.
+- Widget (changed with the user in step 5): NO store move. The app writes a small `RivalSnapshot` (JSON in the
+  App Group, `Shared/RivalSnapshot.swift`, Foundation only) whenever it changes; the widget only reads it.
+  App Group `group.com.oliverzengerpersonalteam.rivalrry`, entitlements only for simulator builds
+  (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), because personal teams can't sign App Groups; device
+  builds simply have no container (nothing written). Phase 3b: entitlements for all SDKs + new group ID.
+  Small: biggest rival (most matches, like S9), initials + record "12 – 8". Medium: plus last match and the
+  sport played most against them. Tap opens S2 of that friend.
 - Built so far: `MatchDraft.location`/`photo` (+ `locationSuggestions`, `changesOnlyLocationOrPhoto`),
   S3 edits go through `MatchSync.saveEdit` (location/photo only = no new version; downloads always take the
   location), `Views/MatchEntry/MatchPhotoField.swift` (picker + JPEG max 1600 px, 70 %).
@@ -180,7 +184,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
   Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`) · 7 "Best Duos" + "Your Best Partner" · 8 `PhaseFourDoneTests`.
-  Phase 5: 1 photos & locations · 2 badge logic · 3 badge views + unlock animation · 4 CSV export.
+  Phase 5: 1 photos & locations · 2 badge logic · 3 badge views + unlock animation · 4 CSV export · 5a widget snapshot + App Group.
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the
