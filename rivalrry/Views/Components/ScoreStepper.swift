@@ -7,13 +7,18 @@ struct ScoreStepper: View {
     var font: Font = .rvScoreLarge
     var label: String
 
+    /// What's typed; "0" disappears when the field gets focus, so typing "11" gives 11, not 110.
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         HStack(spacing: Spacing.xs) {
             stepButton("minus", label: "Decrease \(label)") { value = max(range.lowerBound, value - 1) }
                 .disabled(value <= range.lowerBound)
 
-            TextField("0", value: $value, format: .number)
+            TextField("0", text: $text)
                 .keyboardType(.numberPad)
+                .focused($isFocused)
                 .font(font)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.rvTextPrimary)
@@ -21,9 +26,23 @@ struct ScoreStepper: View {
                 .fixedSize()
                 .contentTransition(.numericText())
                 .accessibilityLabel(label)
+                .accessibilityValue("\(value)")
+                .onAppear { text = "\(value)" }
+                .onChange(of: isFocused) { _, focused in
+                    if focused, value == 0 { text = "" }
+                    if !focused { text = "\(value)" }
+                }
+                .onChange(of: text) { _, newText in
+                    let digits = String(newText.filter(\.isNumber).prefix(3))
+                    let clamped = min(max(Int(digits) ?? 0, range.lowerBound), range.upperBound)
+                    if value != clamped { value = clamped }
+                    // Keep the field showing what counts (e.g. 120 -> 99); empty stays empty while typing.
+                    let shown = digits.isEmpty ? "" : "\(clamped)"
+                    if shown != newText { text = shown }
+                }
+                // – / + buttons and edits from outside.
                 .onChange(of: value) { _, newValue in
-                    let clamped = min(max(newValue, range.lowerBound), range.upperBound)
-                    if clamped != newValue { value = clamped }
+                    if !isFocused || (Int(text) ?? 0) != newValue { text = "\(newValue)" }
                 }
 
             stepButton("plus", label: "Increase \(label)") { value = min(range.upperBound, value + 1) }

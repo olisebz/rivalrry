@@ -99,10 +99,13 @@ struct FriendDetailView: View {
             }
         }
         .sensoryFeedback(.success, trigger: savedCount)
-        .task(id: savedCount) {
-            // Short confirmation after saving (plan.md §4 S2b).
-            guard savedCount > 0 else { return }
+        // Short confirmation after saving (plan.md §4 S2b). Only a new save shows it: a task would run
+        // again whenever the page reappears (e.g. after switching tabs).
+        .onChange(of: savedCount) {
             withAnimation(.spring(duration: 0.3)) { showsSavedMessage = true }
+        }
+        .task(id: showsSavedMessage) {
+            guard showsSavedMessage else { return }
             try? await Task.sleep(for: .seconds(2))
             withAnimation(.spring(duration: 0.3)) { showsSavedMessage = false }
         }

@@ -157,37 +157,44 @@ struct MatchEntryView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                EntryHeading(title: sport.displayName, friendName: friend.shortName)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    EntryHeading(title: sport.displayName, friendName: friend.shortName)
 
-                // Mode & participants, only for sports with a team mode (plan.md §2.1).
-                if draft.allowsTeams, !draft.teamsLocked {
-                    TeamEditorView(draft: $draft, me: me, friend: friend, players: players)
+                    // Mode & participants, only for sports with a team mode (plan.md §2.1).
+                    if draft.allowsTeams, !draft.teamsLocked {
+                        TeamEditorView(draft: $draft, me: me, friend: friend, players: players)
+                    }
+
+                    let names = draft.names(friendName: friend.shortName)
+                    switch sport.scoringType {
+                    case .sets: SetsEntryView(draft: $draft, friendName: names.b, myName: names.a)
+                    case .points: PointsEntryView(draft: $draft, friendName: names.b, myName: names.a)
+                    case .penalties: PenaltiesEntryView(draft: $draft, friendName: names.b, myName: names.a)
+                    case .fight: FightEntryView(draft: $draft, friendName: names.b, myName: names.a)
+                    case .time:
+                        TimeEntryView(draft: $draft, friendName: names.b, myName: names.a,
+                                      available: draft.availablePlayers(from: players, friend: friend))
+                    case .placement:
+                        RaceEntryView(draft: $draft, friend: friend,
+                                      available: draft.availablePlayers(from: players, friend: friend))
+                    case .winLoss: WinLossEntryView(draft: $draft, friendName: names.b, myName: names.a)
+                    }
+
+                    moreDetails
                 }
-
-                let names = draft.names(friendName: friend.shortName)
-                switch sport.scoringType {
-                case .sets: SetsEntryView(draft: $draft, friendName: names.b, myName: names.a)
-                case .points: PointsEntryView(draft: $draft, friendName: names.b, myName: names.a)
-                case .penalties: PenaltiesEntryView(draft: $draft, friendName: names.b, myName: names.a)
-                case .fight: FightEntryView(draft: $draft, friendName: names.b, myName: names.a)
-                case .time:
-                    TimeEntryView(draft: $draft, friendName: names.b, myName: names.a,
-                                  available: draft.availablePlayers(from: players, friend: friend))
-                case .placement:
-                    RaceEntryView(draft: $draft, friend: friend,
-                                  available: draft.availablePlayers(from: players, friend: friend))
-                case .winLoss: WinLossEntryView(draft: $draft, friendName: names.b, myName: names.a)
-                }
-
-                moreDetails
+                .padding(Spacing.m)
             }
-            .padding(Spacing.m)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.rvBackground)
+            // While typing a location, "Save Match" would cover the suggestions: it comes back after "Done".
+            .safeAreaInset(edge: .bottom) { if !locationFocused { saveArea } }
+            .onChange(of: locationFocused) { _, focused in
+                guard focused else { return }
+                withAnimation(.spring(duration: 0.3)) { proxy.scrollTo(Self.locationID, anchor: .center) }
+            }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Color.rvBackground)
-        .safeAreaInset(edge: .bottom) { saveArea }
         .navigationTitle(onBack == nil ? "Edit Match" : "Add Match")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -262,10 +269,13 @@ struct MatchEntryView: View {
                         if note.count > MatchDraft.noteLimit { draft.note = String(note.prefix(MatchDraft.noteLimit)) }
                     }
                 locationField
+                    .id(Self.locationID)
                 MatchPhotoField(photo: $draft.photo)
             }
         }
     }
+
+    private static let locationID = "location"
 
     /// Free text with earlier locations as suggestions while typing (Phase 5).
     private var locationField: some View {
@@ -273,6 +283,7 @@ struct MatchEntryView: View {
             HStack(spacing: Spacing.s) {
                 Image(systemName: "mappin.and.ellipse")
                     .foregroundStyle(Color.rvTextSecondary)
+                    .accessibilityHidden(true)
                 TextField("Location", text: $draft.location)
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)

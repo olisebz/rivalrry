@@ -53,8 +53,11 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   for later): "No user found." flashes in S4 search, S6 divider inset,
   S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
   Rankings: a team match counts once in the record (races still as duels).
-- Not checked in the simulator yet (previews only): Phase 5 "More details" location/photo entry, S3 photo
-  full screen, S9/S2 badges and the unlock animation, S9 "Export Data" share sheet. The widget was checked.
+- Simulator check of Phase 5 done and fixed: location field (Save area hides while typing, scrolls into view),
+  score fields replace the "0" when typing, "Match saved" no longer reappears after a tab switch, pin icon
+  hidden from VoiceOver, global AccentColor set for the app target (design.md §11). Kept on purpose: S9
+  "Sports" toggles stay grey ("green is rare"); the Add Match date picker uses the device format (setting
+  en_US on the picker alone made it flip format on first render).
 - Next: no phase planned except Phase 3b (waits for the paid account). Ask the user what comes next.
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
