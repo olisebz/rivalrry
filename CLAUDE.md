@@ -51,7 +51,35 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Not checked visually in the simulator yet: most Phase 2, 3 and 4 screens (rendered as previews only, light
   mode: Elo table, S4 Add Friend, S6 Requests, S1 Groups, New Group, S8, S7 Rankings, Best Duos). Suggest a
   simulator check (incl. dark mode) to the user before Phase 5.
-- Next: Phase 5 ("Extras", plan.md §8). Start only when the user says so; clarify scope and a "Done when" first.
+- Phase 5 started (scope agreed, see below). First: simulator check (incl. dark mode), then step 1.
+
+## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
+- Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy
+  policy) moves to the end of Phase 3b. The widget runs only in the simulator until Phase 3b (App Group signing).
+- Location = free text in "More details" (Add Match + Quick Add) with suggestions from earlier locations, no
+  permission prompt (`Match.location`). Photo = one per match, `PhotosPicker`, compressed (`Match.photo`).
+  S3 shows both, tap the photo = full screen. The location travels with the match (`MatchRecord.location`);
+  the photo stays local (CloudKit asset in Phase 3b). Changing only location/photo of a `Confirmed` match
+  applies directly (no new request).
+- Badges are computed from `countsTowardRecord` matches, not stored; only "seen" is stored (for the animation).
+  List: "First Win", "10 wins vs Max" (per friend, also 25/50), "Hat-trick" (3 wins in one day), "First KO",
+  "On Fire" (5 wins in a row), "Clean Sweep" (sets win without losing a set, Best of 3+), "All-Rounder"
+  (wins in 5 sports), "Century" (100 matches), "Comeback" (sets win after losing set 1), "Podium" (1st place
+  in a race with 3+). S9 "Badges" = grid (SF Symbol + name; unlocked with date, locked greyed with condition).
+  S2 Stats "Badges" = only the friend-specific ones. Unlock animation after "Save Match": short scale + fade,
+  no sound, no confetti.
+- CSV: S9 "Export Data" → share sheet `rivalrry-matches.csv`, one row per match: date, sport, mode,
+  participants/teams, result (e.g. "21–17, 19–21, 21–15"), winner, status, note, location. Pending/Rejected
+  included with status; `rankingOnly` and `duplicate` left out.
+- Widget: extension target + App Group, SwiftData store moved into the App Group container (migration of the
+  existing store). Small: biggest rival (most matches), initials + record "12–8". Medium: plus last match and
+  leading sport. Refreshes after saving a match; tap opens S2 of that friend.
+- Steps: 1 photos & locations · 2 badge logic + tests · 3 S9 "Badges" + S2 section + unlock animation ·
+  4 CSV export + tests · 5 widget (App Group, store migration, widget) · 6 `PhaseFiveDoneTests`.
+- Done when: a match with location and photo shows both in S3; the location reaches the opponent, the photo
+  doesn't; 3 wins in one day unlock "Hat-trick" with the animation; "10 wins vs Max" shows in S9 and in Max's
+  Stats; the CSV contains every counting match with the right result; the widget (simulator) shows the right
+  record against your biggest rival. `PhaseFiveDoneTests` checks this, all tests pass.
 
 ## Phase 3: what exists (keep these decisions)
 - Files: `Online/` = `OnlineBackend` + `InMemoryBackend`, `ProfileSync`, `OnlineFriends` (friend requests),
