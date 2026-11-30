@@ -11,7 +11,13 @@ struct RankingSection: View {
     @Query private var players: [Player]
     @Query private var matches: [Match]
     @State private var sport: Sport?
-    @State private var mode: EloGroup = .singles
+    @State private var mode: EloGroup
+
+    init(scope: RankingScope, title: String? = nil, mode: EloGroup = .singles) {
+        self.scope = scope
+        self.title = title
+        _mode = State(initialValue: mode)
+    }
 
     var body: some View {
         let sports = Rankings.sports(for: scope, in: matches)
@@ -40,6 +46,17 @@ struct RankingSection: View {
                 RankingTable(rows: Rankings.rows(scope: scope, sport: current, group: group,
                                                  players: players, matches: matches))
                     .padding(.horizontal, Spacing.m)
+                if group == .team {
+                    let duos = Rankings.duos(scope: scope, sport: current, players: players, matches: matches)
+                    if let me = players.first(where: \.isMe), let best = Rankings.bestPartner(of: me, in: duos) {
+                        BestPartnerCard(duo: best, me: me)
+                            .padding(.horizontal, Spacing.m)
+                    }
+                    if !duos.isEmpty {
+                        BestDuosList(duos: Array(duos.prefix(BestDuosList.limit)))
+                            .padding(.horizontal, Spacing.m)
+                    }
+                }
             }
         }
     }
@@ -155,9 +172,90 @@ struct RankingTable: View {
     }
 }
 
-extension Record {
-    /// "3 – 1", draws only when there are any: "3 – 1 – 1".
-    var text: String {
-        draws > 0 ? "\(wins) – \(losses) – \(draws)" : "\(wins) – \(losses)"
+/// "Your Best Partner" (plan.md §4 S7): who you win most often with in team matches.
+struct BestPartnerCard: View {
+    let duo: Duo
+    let me: Player
+
+    var body: some View {
+        let partner = duo.partner(of: me)
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            sectionTitle("Your Best Partner")
+            HStack(spacing: Spacing.m) {
+                AvatarView(player: partner)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(partner.name)
+                        .font(.headline)
+                        .foregroundStyle(Color.rvTextPrimary)
+                    Text("\(duo.record.matches) matches together")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.rvTextSecondary)
+                }
+                Spacer(minLength: Spacing.s)
+                Text(duo.summary)
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Color.rvTextPrimary)
+            }
+            .padding(Spacing.m)
+            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .accessibilityElement(children: .combine)
+        }
     }
+}
+
+/// "Best Duos" (plan.md §4 S7): partnerships with at least 3 matches together, by win rate.
+struct BestDuosList: View {
+    static let limit = 5
+    let duos: [Duo]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            sectionTitle("Best Duos")
+            VStack(spacing: 0) {
+                ForEach(Array(duos.enumerated()), id: \.element.id) { index, duo in
+                    if index > 0 { Rectangle().fill(Color.rvSeparator).frame(height: 0.5) }
+                    HStack(spacing: Spacing.m) {
+                        // Two overlapping avatars.
+                        HStack(spacing: -Spacing.s) {
+                            ForEach([duo.first, duo.second]) { player in
+                                // Solid ring, so the see-through avatar backgrounds don't mix.
+                                AvatarView(player: player, size: 28)
+                                    .background(Circle().fill(Color.rvSurface))
+                                    .padding(2)
+                                    .background(Circle().fill(Color.rvSurface))
+                            }
+                        }
+                        Text(duo.title)
+                            .font(.body)
+                            .fontWeight(duo.first.isMe ? .semibold : .regular)
+                            .foregroundStyle(Color.rvTextPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: Spacing.s)
+                        Text(duo.summary)
+                            .font(.body.monospacedDigit())
+                            .foregroundStyle(Color.rvTextPrimary)
+                    }
+                    .padding(.vertical, Spacing.s + Spacing.xs)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, Spacing.m)
+            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+    }
+}
+
+private func sectionTitle(_ text: String) -> some View {
+    Text(text)
+        .font(.headline)
+        .foregroundStyle(Color.rvTextPrimary)
+        .padding(.top, Spacing.s)
+}
+
+#Preview("Team: Best Duos") {
+    ScrollView {
+        RankingSection(scope: .allFriends, mode: .team)
+    }
+    .background(Color.rvBackground)
+    .modelContainer(SampleData.container())
 }

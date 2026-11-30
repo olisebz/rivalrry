@@ -39,6 +39,28 @@ enum SampleData {
 
         context.insert(PlayerGroup(name: "Padel every Thursday", symbolName: "figure.handball",
                                    members: [me, max, tom, lukas]))
+
+        // Padel doubles for "Best Duos" and "Your Best Partner": you and Max win most together.
+        let doubles: [(a: [Player], b: [Player], aWins: Bool)] = [
+            ([me, max], [tom, lukas], true), ([me, max], [tom, lukas], true), ([me, max], [tom, lukas], false),
+            ([me, tom], [max, lukas], false), ([me, tom], [max, lukas], true), ([me, tom], [max, lukas], false),
+            ([me, lukas], [max, tom], false), ([me, max], [tom, lukas], true),
+        ]
+        for (index, game) in doubles.enumerated() {
+            addDoubles(in: context, sideA: game.a, sideB: game.b, aWins: game.aWins, daysAgo: 3 + index * 3)
+        }
+    }
+
+    /// A Padel doubles match, Best of 3, won 2–0.
+    private static func addDoubles(in context: ModelContext, sideA: [Player], sideB: [Player], aWins: Bool,
+                                   daysAgo: Int) {
+        let match = Match(sportType: .padel, mode: .team,
+                          date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date())!,
+                          bestOf: 3, createdBy: sideA.first)
+        context.insert(match)
+        match.participants = sideA.map { MatchParticipant(player: $0, side: .a) }
+            + sideB.map { MatchParticipant(player: $0, side: .b) }
+        match.sets = (0..<2).map { SetScore(index: $0, scoreA: aWins ? 6 : 3, scoreB: aWins ? 3 : 6) }
     }
 
     private static func addSeries(in context: ModelContext, me: Player, friend: Player, startingDaysAgo: Int,

@@ -101,3 +101,94 @@ enum Rankings {
         Sport.byCount(in: matches(for: scope, in: all))
     }
 }
+
+/// A partnership in team matches (plan.md §4 S7 "Best Duos"): two players on the same team.
+struct Duo: Identifiable, Equatable {
+    /// You first, otherwise by name.
+    let first: Player
+    let second: Player
+    /// Their team's matches together: wins, losses, draws.
+    let record: Record
+
+    var id: String { "\(first.id)-\(second.id)" }
+    var winRate: Double { record.winRate ?? 0 }
+
+    func includes(_ player: Player) -> Bool { first.id == player.id || second.id == player.id }
+
+    /// The other one, for "Your Best Partner".
+    func partner(of player: Player) -> Player { first.id == player.id ? second : first }
+
+    static func == (lhs: Duo, rhs: Duo) -> Bool { lhs.id == rhs.id && lhs.record == rhs.record }
+}
+
+extension Rankings {
+    /// "Best Duos" and "Your Best Partner" need at least 3 matches together (agreed with the user).
+    static let minimumDuoMatches = 3
+
+    /// Partnerships in team matches of this sport and scope with at least 3 matches together,
+    /// best win rate first, then more matches together, then by name.
+    static func duos(scope: RankingScope, sport: Sport, players: [Player], matches all: [Match]) -> [Duo] {
+        let allowed = Set(candidates(for: scope, players: players).map(\.id))
+        var records: [String: (first: Player, second: Player, record: Record)] = [:]
+
+        for match in matches(for: scope, in: all) where match.sport == sport && match.mode == .team {
+            guard let outcome = match.result?.outcome else { continue }
+            for side in [Side.a, .b] {
+                let team = match.participants(on: side).compactMap(\.player).filter { allowed.contains($0.id) }
+                let duel: DuelOutcome = switch outcome {
+                case .draw: .draw
+                case .win(let winner): winner == side ? .win : .loss
+                }
+                for (index, one) in team.enumerated() {
+                    for other in team.dropFirst(index + 1) {
+                        let (first, second) = ordered(one, other)
+                        let key = "\(first.id)-\(second.id)"
+                        var entry = records[key] ?? (first, second, Record())
+                        entry.record.add(duel)
+                        records[key] = entry
+                    }
+                }
+            }
+        }
+
+        return records.values
+            .filter { $0.record.matches >= minimumDuoMatches }
+            .map { Duo(first: $0.first, second: $0.second, record: $0.record) }
+            .sorted { lhs, rhs in
+                if lhs.winRate != rhs.winRate { return lhs.winRate > rhs.winRate }
+                if lhs.record.matches != rhs.record.matches { return lhs.record.matches > rhs.record.matches }
+                return lhs.id < rhs.id
+            }
+    }
+
+    /// "Your Best Partner": your duo with the highest win rate (ties: more matches together).
+    static func bestPartner(of me: Player, in duos: [Duo]) -> Duo? {
+        duos.first { $0.includes(me) }
+    }
+
+    /// You first, otherwise by name.
+    private static func ordered(_ a: Player, _ b: Player) -> (Player, Player) {
+        if a.isMe { return (a, b) }
+        if b.isMe { return (b, a) }
+        return a.name.localizedStandardCompare(b.name) == .orderedDescending ? (b, a) : (a, b)
+    }
+}
+
+extension Record {
+    /// "3 – 1", draws only when there are any: "3 – 1 – 1".
+    var text: String {
+        draws > 0 ? "\(wins) – \(losses) – \(draws)" : "\(wins) – \(losses)"
+    }
+}
+
+extension Duo {
+    /// "You & Max", "Max & Tom".
+    var title: String {
+        [first, second].map { $0.isMe ? "You" : $0.shortName }.joined(separator: " & ")
+    }
+
+    /// "75% · 6 – 2"
+    var summary: String {
+        "\(Int((winRate * 100).rounded()))% · \(record.text)"
+    }
+}

@@ -112,6 +112,9 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   count in `countsTowardRecord`, only in `countsInRankings`, and aren't shown in lists). A group ranking uses
   only the group's matches (each group is its own league); "All Friends" uses all matches. Local friends count
   in your rankings. Listed: everyone with at least one match in that sport + mode, and you always.
+- "Best Duos" / "Your Best Partner" (agreed): below the ranking when "Team" is selected for a team sport, for
+  that sport and scope (also in S8). Both need 3+ matches together; by win rate, then more matches together.
+  "Your Best Partner" is hidden without such a partner.
 - Reuse `Logic/Elo.swift` (already per sport + mode group, `Elo.table`) and the S9 Elo table views.
 
 ## Way of working
@@ -131,7 +134,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   5 "Score Margin", "Activity", sport tiles · 6 S5 Quick Add · 7 Custom sports · extra: "Elo" in Profile.
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
-  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`).
+  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`) · 7 "Best Duos" + "Your Best Partner".
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the

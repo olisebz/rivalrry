@@ -259,4 +259,99 @@ struct RankingsTests {
         #expect(Record(wins: 3, losses: 1).text == "3 – 1")
         #expect(Record(wins: 3, losses: 1, draws: 2).text == "3 – 1 – 2")
     }
+
+    // MARK: - Best Duos (step 7)
+
+    /// A Padel doubles (or bigger team) match, side A wins unless `aWins` is false.
+    @discardableResult
+    private func doubles(_ a: [Player], vs b: [Player], aWins: Bool = true, sport: SportType = .padel,
+                         in context: ModelContext) -> Match {
+        let match = Match(sportType: sport, mode: .team, date: now, bestOf: 3)
+        context.insert(match)
+        match.participants = a.map { MatchParticipant(player: $0, side: .a) } + b.map { MatchParticipant(player: $0, side: .b) }
+        match.sets = (0..<2).map { SetScore(index: $0, scoreA: aWins ? 6 : 3, scoreB: aWins ? 3 : 6) }
+        return match
+    }
+
+    @Test func duosNeedThreeMatchesAndAreSortedByWinRate() throws {
+        let world = try world()
+        let (me, max, tom, lukas) = (world.me, world.max, world.tom, world.lukas)
+        // You & Max: 2–1. Tom & Lukas: 1–2 (same matches, other side). You & Tom: 3–0. Max & Lukas: 0–3.
+        doubles([me, max], vs: [tom, lukas], in: world.context)
+        doubles([me, max], vs: [tom, lukas], in: world.context)
+        doubles([me, max], vs: [tom, lukas], aWins: false, in: world.context)
+        for _ in 0..<3 { doubles([me, tom], vs: [max, lukas], in: world.context) }
+        // Only 2 matches together: not listed.
+        for _ in 0..<2 { doubles([max, tom], vs: [me, world.anna], in: world.context) }
+        // Singles and other sports don't count.
+        badminton(me, beats: max, sport: .padel, in: world.context)
+        doubles([me, lukas], vs: [max, tom], sport: .football, in: world.context)
+
+        let duos = Rankings.duos(scope: .allFriends, sport: Sport(.padel), players: [me, max, tom, lukas, world.anna],
+                                 matches: try all(world))
+        #expect(duos.map(\.title) == ["You & Tom", "You & Max", "Lukas & Tom", "Lukas & Max"])
+        #expect(duos[0].record == Record(wins: 3, losses: 0))
+        #expect(duos[0].summary == "100% · 3 – 0")
+        #expect(duos[1].summary == "67% · 2 – 1")
+        #expect(duos[3].record == Record(wins: 0, losses: 3))
+
+        let best = try #require(Rankings.bestPartner(of: me, in: duos))
+        #expect(best.partner(of: me).id == tom.id)
+    }
+
+    @Test func tiesGoToMoreMatchesTogether() throws {
+        let world = try world()
+        let (me, max, tom, lukas) = (world.me, world.max, world.tom, world.lukas)
+        for _ in 0..<3 { doubles([me, max], vs: [tom, lukas], in: world.context) }
+        for _ in 0..<4 { doubles([me, lukas], vs: [tom, max], in: world.context) }
+        let duos = Rankings.duos(scope: .allFriends, sport: Sport(.padel), players: [me, max, tom, lukas],
+                                 matches: try all(world))
+        #expect(Rankings.bestPartner(of: me, in: duos)?.partner(of: me).id == lukas.id)
+    }
+
+    @Test func biggerTeamsMakeEveryPairADuo() throws {
+        let world = try world()
+        let (me, max, tom, lukas) = (world.me, world.max, world.tom, world.lukas)
+        let jonas = Player(name: "Jonas Weber")
+        let sara = Player(name: "Sara Lind")
+        for player in [jonas, sara] { world.context.insert(player) }
+        for _ in 0..<3 { doubles([me, max, tom], vs: [lukas, jonas, sara], sport: .football, in: world.context) }
+        let duos = Rankings.duos(scope: .allFriends, sport: Sport(.football),
+                                 players: [me, max, tom, lukas, jonas, sara], matches: try all(world))
+        #expect(duos.count == 6)
+        #expect(duos.prefix(3).allSatisfy { $0.record == Record(wins: 3, losses: 0) })
+    }
+
+    @Test func noBestPartnerWithoutThreeMatchesTogether() throws {
+        let world = try world()
+        for _ in 0..<3 { doubles([world.max, world.tom], vs: [world.me, world.lukas], in: world.context) }
+        doubles([world.me, world.anna], vs: [world.max, world.tom], in: world.context)
+        let duos = Rankings.duos(scope: .allFriends, sport: Sport(.padel),
+                                 players: [world.me, world.max, world.tom, world.lukas, world.anna],
+                                 matches: try all(world))
+        // You & Lukas lost 3 times together: still your best (and only) partner.
+        #expect(Rankings.bestPartner(of: world.me, in: duos)?.partner(of: world.me).id == world.lukas.id)
+
+        let group = PlayerGroup(name: "Club", members: [world.me, world.max, world.tom, world.anna])
+        world.context.insert(group)
+        let inGroup = Rankings.duos(scope: .group(group), sport: Sport(.padel),
+                                    players: [world.me, world.max, world.tom, world.lukas, world.anna],
+                                    matches: try all(world))
+        // Lukas isn't in the group, so those matches aren't group matches.
+        #expect(inGroup.isEmpty)
+        #expect(Rankings.bestPartner(of: world.me, in: inGroup) == nil)
+    }
+
+    @Test func friendsDuosWithoutYouCount() throws {
+        let world = try world()
+        for _ in 0..<3 {
+            let match = doubles([world.max, world.tom], vs: [world.lukas, world.anna], in: world.context)
+            match.rankingOnly = true
+            match.status = .confirmed
+        }
+        let duos = Rankings.duos(scope: .allFriends, sport: Sport(.padel),
+                                 players: [world.me, world.max, world.tom, world.lukas, world.anna],
+                                 matches: try all(world))
+        #expect(duos.map(\.title) == ["Max & Tom", "Anna & Lukas"])
+    }
 }
