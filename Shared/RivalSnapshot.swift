@@ -60,16 +60,13 @@ nonisolated enum RivalSnapshotStore {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(snapshot).write(to: url, options: .atomic)
+        // Default date encoding: exact to the fraction of a second, so `read() == snapshot` holds.
+        try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
     }
 
     static func read(from url: URL? = defaultURL) -> RivalSnapshot? {
         guard let url, let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(RivalSnapshot.self, from: data)
+        return try? JSONDecoder().decode(RivalSnapshot.self, from: data)
     }
 }
 
