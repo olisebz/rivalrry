@@ -51,7 +51,10 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Not checked visually in the simulator yet: most Phase 2, 3 and 4 screens (rendered as previews only, light
   mode: Elo table, S4 Add Friend, S6 Requests, S1 Groups, New Group, S8, S7 Rankings, Best Duos). Suggest a
   simulator check (incl. dark mode) to the user before Phase 5.
-- Phase 5 started (scope agreed, see below). First: simulator check (incl. dark mode), then step 1.
+- Phase 5 started (scope agreed, see below). Simulator check done (iPhone 18 Pro, light + dark) and its
+  fixes made; not fixed (minor, left for later): "No user found." flashes in S4 search, S6 divider inset,
+  S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
+  Rankings: a team match counts once in the record (races still as duels). Next: Phase 5 step 1.
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
 - Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy

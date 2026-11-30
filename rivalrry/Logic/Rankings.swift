@@ -62,7 +62,14 @@ enum Rankings {
             let history = table.history(of: player, sport: sport, group: group)
             guard !history.isEmpty || player.isMe else { return nil }
             var record = Record()
-            for duel in matches.flatMap({ $0.duels(for: player) }) { record.add(duel.outcome) }
+            for match in matches {
+                // A team match counts once (like "Best Duos"), not once per opponent.
+                if match.mode == .team {
+                    if let outcome = match.outcome(for: player) { record.add(outcome) }
+                } else {
+                    for duel in match.duels(for: player) { record.add(duel.outcome) }
+                }
+            }
             var trend: Int?
             if let last = history.last, history.contains(where: { $0.date >= cutoff }) {
                 let before = history.last { $0.date < cutoff }?.rating ?? Elo.start

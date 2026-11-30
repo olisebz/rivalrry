@@ -170,24 +170,8 @@ struct EloDetailView: View {
                 }
             }
             .chartYScale(domain: .automatic(includesZero: false))
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: Date.FormatStyle(locale: Locale(identifier: "en_US"))
-                        .month(.abbreviated).day())
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.rvTextSecondary)
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                        .foregroundStyle(Color.rvSeparator)
-                    AxisValueLabel()
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.rvTextSecondary)
-                }
-            }
-            .chartLegend(.hidden)
+            .modifier(DateXAxis(dates: points.map(\.date)))
+            .modifier(EloYAxis())
             .chartXSelection(value: $selectedDate)
         }
     }
@@ -236,7 +220,7 @@ struct EloDetailView: View {
                 Text(Elo.changeText(point.change))
                     .font(.body.weight(.semibold).monospacedDigit())
                     .foregroundStyle(EloChangeStyle.color(point.change))
-                Text("\(Int(point.rating.rounded()))")
+                Text(Elo.text(Int(point.rating.rounded())))
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(Color.rvTextSecondary)
             }

@@ -159,9 +159,12 @@ extension Rivalry {
             .sorted { $0.date > $1.date }
     }
 
-    /// Sports you played with `friend`, most matches first (S2 filter chips).
-    static func sportsPlayed(of me: Player, with friend: Player, in allMatches: [Match]) -> [Sport] {
-        Sport.byCount(in: matches(of: me, with: friend, in: allMatches))
+    /// Sports you played with `friend`, most matches first (S2 filter chips). `countingOnly` leaves out
+    /// matches that don't count (yet), e.g. `Pending` (Stats).
+    static func sportsPlayed(of me: Player, with friend: Player, in allMatches: [Match],
+                             countingOnly: Bool = false) -> [Sport] {
+        let played = matches(of: me, with: friend, in: allMatches)
+        return Sport.byCount(in: countingOnly ? played.filter(\.countsTowardRecord) : played)
     }
 
     /// "Delete Friend": deletes matches no other friends took part in.

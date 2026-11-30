@@ -103,3 +103,34 @@ extension Rivalry {
         runs.keys.sorted { (runs[$0]?.count ?? 0, $1) > (runs[$1]?.count ?? 0, $0) }
     }
 }
+
+// MARK: - Date axis
+
+/// X-axis of the line charts over time: "Oct 5" up to ~3 months, otherwise "Oct". Ticks only on days
+/// (or months) with data, at most `count`, so a label never repeats (several matches on one day).
+enum DateAxis {
+    static func isLong(_ dates: [Date]) -> Bool {
+        guard let first = dates.min(), let last = dates.max() else { return false }
+        return last.timeIntervalSince(first) > 90 * 86_400
+    }
+
+    static func format(for dates: [Date]) -> Date.FormatStyle {
+        let english = Date.FormatStyle(locale: Locale(identifier: "en_US"))
+        return isLong(dates) ? english.month(.abbreviated) : english.month(.abbreviated).day()
+    }
+
+    static func ticks(for dates: [Date], count: Int = 4, calendar: Calendar = .current) -> [Date] {
+        let unit: Calendar.Component = isLong(dates) ? .month : .day
+        // The first data point of each day (or month): a tick at midnight could lie outside the chart.
+        var firsts: [Date: Date] = [:]
+        for date in dates {
+            guard let start = calendar.dateInterval(of: unit, for: date)?.start else { continue }
+            firsts[start] = min(firsts[start] ?? date, date)
+        }
+        let distinct = firsts.values.sorted()
+        guard distinct.count > count, count > 1 else { return distinct }
+        // Evenly spread, first and last included.
+        let step = Double(distinct.count - 1) / Double(count - 1)
+        return (0..<count).map { distinct[Int((Double($0) * step).rounded())] }
+    }
+}

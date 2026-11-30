@@ -21,10 +21,15 @@ struct FriendCard: View {
                             .accessibilityLabel("Waiting for confirmation")
                     }
                 }
-                if let lastMatchText {
-                    Text(lastMatchText)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.rvTextSecondary)
+                if let lastMatch = lastMatchText {
+                    // One line if possible: without "Last match:" when space is short (design.md §6.2).
+                    ViewThatFits(in: .horizontal) {
+                        Text(lastMatch.full).lineLimit(1)
+                        Text(lastMatch.short).lineLimit(1)
+                        Text(lastMatch.short)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.rvTextSecondary)
                 }
                 if let streak = summary.streak {
                     // SF Symbols instead of emojis (design.md §5).
@@ -44,12 +49,13 @@ struct FriendCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "Last match: Badminton · 2 days ago"
+    /// "Last match: Badminton · 2 days ago" and the short "Badminton · 2 days ago".
     /// Non-breaking spaces keep each part together, so a long line only wraps after "Last match:" or "·".
-    private var lastMatchText: String? {
+    private var lastMatchText: (full: String, short: String)? {
         guard let match = summary.lastMatch else { return nil }
         let sport = match.sport.displayName
         let keepTogether = { (text: String) in text.replacingOccurrences(of: " ", with: "\u{00A0}") }
-        return "Last\u{00A0}match: \(keepTogether(sport))\u{00A0}· \(keepTogether(RelativeDay.text(for: match.date)))"
+        let short = "\(keepTogether(sport))\u{00A0}· \(keepTogether(RelativeDay.text(for: match.date)))"
+        return ("Last\u{00A0}match: " + short, short)
     }
 }

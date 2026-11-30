@@ -9,6 +9,8 @@ struct ChartCard<Content: View>: View {
     var selectionText: String? = nil
     /// "You vs Max"; off for charts about both of you together ("Activity").
     var showsPlayers = true
+    /// Chart height; `nil` lets the content decide (the "Activity" heatmap).
+    var height: CGFloat? = 200
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -32,7 +34,7 @@ struct ChartCard<Content: View>: View {
             .font(.caption.weight(.medium))
 
             content()
-                .frame(height: 200)
+                .frame(height: height)
         }
         .padding(Spacing.m)
         .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -58,6 +60,43 @@ private struct QuietAxes: ViewModifier {
     }
 }
 
+/// Dates below the chart, never twice the same label (`DateAxis`).
+struct DateXAxis: ViewModifier {
+    let dates: [Date]
+
+    func body(content: Content) -> some View {
+        content
+            .chartXAxis {
+                AxisMarks(values: DateAxis.ticks(for: dates)) { _ in
+                    AxisValueLabel(format: DateAxis.format(for: dates))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.rvTextSecondary)
+                }
+            }
+    }
+}
+
+/// Like `QuietAxes`, with Elo values written like everywhere else: "1010", no thousands separator.
+struct EloYAxis: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Color.rvSeparator)
+                    AxisValueLabel {
+                        if let rating = value.as(Double.self) {
+                            Text(Elo.text(Int(rating.rounded())))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.rvTextSecondary)
+                        }
+                    }
+                }
+            }
+            .chartLegend(.hidden)
+    }
+}
+
 // MARK: - Record over Time
 
 /// Two lines: cumulative wins of both players.
@@ -66,15 +105,6 @@ struct RecordOverTimeChart: View {
     let friendName: String
     @State private var selectedDate: Date?
 
-    /// "Oct 5" for up to ~3 months, otherwise "Oct", so labels don't repeat.
-    private var axisFormat: Date.FormatStyle {
-        let english = Locale(identifier: "en_US")
-        guard let first = points.first?.date, let last = points.last?.date,
-              last.timeIntervalSince(first) > 90 * 86_400 else {
-            return Date.FormatStyle(locale: english).month(.abbreviated).day()
-        }
-        return Date.FormatStyle(locale: english).month(.abbreviated)
-    }
 
     var body: some View {
         let selected = selectedDate.flatMap { Rivalry.point(at: $0, in: points) }
@@ -101,13 +131,7 @@ struct RecordOverTimeChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1))
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: axisFormat)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.rvTextSecondary)
-                }
-            }
+            .modifier(DateXAxis(dates: points.map(\.date)))
             .modifier(QuietAxes())
             .chartXSelection(value: $selectedDate)
         }
@@ -123,15 +147,6 @@ struct EloHistoryChart: View {
     let friendName: String
     @State private var selectedDate: Date?
 
-    private var axisFormat: Date.FormatStyle {
-        let english = Locale(identifier: "en_US")
-        let dates = (mine + theirs).map(\.date)
-        guard let first = dates.min(), let last = dates.max(),
-              last.timeIntervalSince(first) > 90 * 86_400 else {
-            return Date.FormatStyle(locale: english).month(.abbreviated).day()
-        }
-        return Date.FormatStyle(locale: english).month(.abbreviated)
-    }
 
     /// Rating on or before `date`, "–" if the player hadn't played yet.
     private func value(at date: Date, in points: [EloPoint]) -> String {
@@ -167,14 +182,8 @@ struct EloHistoryChart: View {
                 }
             }
             .chartYScale(domain: .automatic(includesZero: false))
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: axisFormat)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.rvTextSecondary)
-                }
-            }
-            .modifier(QuietAxes())
+            .modifier(DateXAxis(dates: (mine + theirs).map(\.date)))
+            .modifier(EloYAxis())
             .chartXSelection(value: $selectedDate)
         }
     }
@@ -220,6 +229,7 @@ struct ScoreMarginChart: View {
 struct ActivityChart: View {
     let weeks: [[ActivityDay?]]
     let friendName: String
+    @State private var width: CGFloat = 0
 
     private var daysPlayed: Int {
         weeks.joined().compactMap { $0 }.filter { $0.matches > 0 }.count
@@ -227,29 +237,28 @@ struct ActivityChart: View {
 
     var body: some View {
         let days = daysPlayed
+        let spacing: CGFloat = weeks.count > 26 ? 2 : 4
+        let columns = CGFloat(max(weeks.count, 1))
+        // Cells as large as the width allows; the card is only as tall as the 7 rows.
+        let cell = max(2, min((width - spacing * (columns - 1)) / columns, 24))
+
         ChartCard(title: "Activity", friendName: friendName,
                   selectionText: days == 1 ? "1 day played" : "\(days) days played",
-                  showsPlayers: false) {
-            GeometryReader { proxy in
-                let spacing: CGFloat = weeks.count > 26 ? 2 : 4
-                let columns = CGFloat(max(weeks.count, 1))
-                let byWidth = (proxy.size.width - spacing * (columns - 1)) / columns
-                let byHeight = (proxy.size.height - spacing * 6) / 7
-                let cell = max(2, min(byWidth, byHeight, 24))
-
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-                        VStack(spacing: spacing) {
-                            ForEach(0..<7, id: \.self) { index in
-                                RoundedRectangle(cornerRadius: min(4, cell / 4), style: .continuous)
-                                    .fill(color(week[index]))
-                                    .frame(width: cell, height: cell)
-                            }
+                  showsPlayers: false, height: nil) {
+            HStack(alignment: .top, spacing: spacing) {
+                ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                    VStack(spacing: spacing) {
+                        ForEach(0..<7, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: min(4, cell / 4), style: .continuous)
+                                .fill(color(week[index]))
+                                .frame(width: cell, height: cell)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .padding(.top, Spacing.xs)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(days == 1 ? "1 day played" : "\(days) days played")
         }
@@ -328,14 +337,7 @@ struct RunTimesChart: View {
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                        AxisValueLabel(format: Date.FormatStyle(locale: Locale(identifier: "en_US"))
-                            .month(.abbreviated).day())
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.rvTextSecondary)
-                    }
-                }
+                .modifier(DateXAxis(dates: points.map(\.date)))
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))

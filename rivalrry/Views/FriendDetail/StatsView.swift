@@ -33,7 +33,7 @@ struct StatsView: View {
     }
 
     var body: some View {
-        let sports = Rivalry.sportsPlayed(of: me, with: friend, in: allMatches)
+        let sports = Rivalry.sportsPlayed(of: me, with: friend, in: allMatches, countingOnly: true)
         // A saved sport filter for a sport that's no longer played falls back to "All".
         let sport = sports.first { $0.id == sportRaw }
         let filter = DuelFilter(sport: sport, mode: mode, since: period.since())

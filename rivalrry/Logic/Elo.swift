@@ -207,9 +207,6 @@ struct EloEntry: Hashable, Identifiable {
 
     /// "Badminton", "Badminton · Team".
     var title: String { group == .team ? "\(sport.displayName) · Team" : sport.displayName }
-
-    static func == (lhs: EloEntry, rhs: EloEntry) -> Bool { lhs.id == rhs.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 extension EloTable {

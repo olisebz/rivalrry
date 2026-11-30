@@ -19,8 +19,11 @@ struct AvatarView: View {
         self.size = size
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        let color = Color(hex: colorHex)
+        // Dark mode: lighter initials, so dark colors (blue, purple) stay readable on the dark circle.
+        let color = Color(hex: colorHex, whiteMix: colorScheme == .dark ? 0.35 : 0)
         Group {
             if let photo, let image = UIImage(data: photo) {
                 Image(uiImage: image)
@@ -41,13 +44,14 @@ struct AvatarView: View {
 }
 
 extension Color {
-    /// Color from a hex string like "15803D" or "#15803D".
-    init(hex: String) {
+    /// Color from a hex string like "15803D" or "#15803D", optionally mixed with white (0...1).
+    init(hex: String, whiteMix: Double = 0) {
         let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
         let value = UInt64(digits, radix: 16) ?? 0x6E6E73
-        self.init(.sRGB,
-                  red: Double((value >> 16) & 0xFF) / 255,
-                  green: Double((value >> 8) & 0xFF) / 255,
-                  blue: Double(value & 0xFF) / 255)
+        let channel = { (shift: UInt64) in
+            let base = Double((value >> shift) & 0xFF) / 255
+            return base + (1 - base) * whiteMix
+        }
+        self.init(.sRGB, red: channel(16), green: channel(8), blue: channel(0))
     }
 }
