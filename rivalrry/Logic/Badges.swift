@@ -161,6 +161,17 @@ enum Badges {
 
     // MARK: - Seen (unlock animation)
 
+    static let seenKey = "badges.seen"
+    /// Set once the current badges were taken as seen, so the first launch with badges (or after
+    /// "Reset All Data") doesn't animate everything you already have.
+    static let seenStartedKey = "badges.seenStarted"
+
+    /// What the unlock animation shows and the new "seen" set. Before `started`, nothing is shown.
+    static func announce(_ badges: [Badge], seen: Set<String>, started: Bool) -> (show: [Badge], seen: Set<String>) {
+        let unlocked = Set(badges.filter(\.isUnlocked).map(\.id))
+        return (started ? newlyUnlocked(badges, seen: seen) : [], seen.union(unlocked))
+    }
+
     /// Unlocked badges that weren't seen yet, oldest first.
     static func newlyUnlocked(_ badges: [Badge], seen: Set<String>) -> [Badge] {
         badges

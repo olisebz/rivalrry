@@ -54,7 +54,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Phase 5 started (scope agreed, see below). Simulator check done (iPhone 18 Pro, light + dark) and its
   fixes made; not fixed (minor, left for later): "No user found." flashes in S4 search, S6 divider inset,
   S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
-  Rankings: a team match counts once in the record (races still as duels). Next: Phase 5 step 3.
+  Rankings: a team match counts once in the record (races still as duels). Next: Phase 5 step 4.
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
 - Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy
@@ -83,6 +83,10 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   `Logic/Badges.swift`: `Badges.all` (9 general, then friend badges), `Badges.forFriend`, `newlyUnlocked`,
   seen ids as one string. Friend badges use the default record (1v1 + races); per friend only the
   unlocked tiers + the next locked one, nothing for friends without matches. "First KO" = KO only (not TKO).
+  Views: `Views/Components/BadgeViews.swift` (`BadgeSection` 3-column grid with "3 of 9", `BadgeUnlockOverlay`).
+  S9 "Badges" below "Elo"; S2 Stats "Badges" at the bottom (friend badges, ignores the filters). The unlock
+  animation lives in RootView: it fires whenever a badge newly unlocks (after "Save Match", or when an
+  opponent confirms); the first time (or after "Reset All Data") existing badges count as seen silently.
 - Steps: 1 photos & locations · 2 badge logic + tests · 3 S9 "Badges" + S2 section + unlock animation ·
   4 CSV export + tests · 5 widget (App Group, store migration, widget) · 6 `PhaseFiveDoneTests`.
 - Done when: a match with location and photo shows both in S3; the location reaches the opponent, the photo
@@ -173,7 +177,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
   Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`) · 7 "Best Duos" + "Your Best Partner" · 8 `PhaseFourDoneTests`.
-  Phase 5: 1 photos & locations · 2 badge logic.
+  Phase 5: 1 photos & locations · 2 badge logic · 3 badge views + unlock animation.
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the

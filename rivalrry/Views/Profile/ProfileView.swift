@@ -29,6 +29,7 @@ struct ProfileView: View {
                         profileHeader(me)
                         stats(Rivalry.profileStats(of: me, in: matches))
                         EloTableSection(entries: Elo.table(for: matches).entries(of: me))
+                        BadgeSection(badges: Badges.all(of: me, friends: players.filter { !$0.isMe }, matches: matches))
                     }
                     sportsSection
                     resetButton

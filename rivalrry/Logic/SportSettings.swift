@@ -49,7 +49,9 @@ enum SportSettings {
 
     /// "Reset All Data": back to a fresh install.
     static func reset(defaults: UserDefaults = .standard) {
-        for key in [favoritesKey, hiddenKey, hiddenCustomKey, onboardedKey] { defaults.removeObject(forKey: key) }
+        for key in [favoritesKey, hiddenKey, hiddenCustomKey, onboardedKey, Badges.seenKey, Badges.seenStartedKey] {
+            defaults.removeObject(forKey: key)
+        }
         for sport in SportType.allCases { defaults.removeObject(forKey: formatKey(sport)) }
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("stats.") {
             defaults.removeObject(forKey: key)

@@ -13,6 +13,16 @@ struct RootView: View {
     @Environment(\.connectivity) private var connectivity
     /// Username from an opened invite link (`rivalrry://invite/<username>`).
     @State private var invitation: Invitation?
+    @AppStorage(Badges.seenKey) private var seenBadgesRaw = ""
+    @AppStorage(Badges.seenStartedKey) private var seenBadgesStarted = false
+    /// Newly unlocked badges, shown one after another (Phase 5).
+    @State private var badgeQueue: [Badge] = []
+
+    /// All badges; their unlocked ids trigger the unlock animation.
+    private var badges: [Badge] {
+        guard let me = players.first(where: \.isMe) else { return [] }
+        return Badges.all(of: me, friends: players.filter { !$0.isMe }, matches: matches)
+    }
 
     /// Friend requests plus matches and deletion requests you need to answer.
     private var badgeCount: Int {
@@ -47,6 +57,14 @@ struct RootView: View {
                 guard scenePhase == .active, connectivity.isOnline,
                       let me = players.first(where: \.isMe) else { return }
                 try? await online.syncAll(me: me, context: context)
+            }
+            // A badge unlocks when its match counts: after "Save Match", or when an opponent confirms.
+            .overlay { BadgeUnlockOverlay(queue: $badgeQueue) }
+            .task(id: Set(badges.filter(\.isUnlocked).map(\.id))) {
+                let result = Badges.announce(badges, seen: Badges.decodeSeen(seenBadgesRaw), started: seenBadgesStarted)
+                badgeQueue += result.show.filter { new in !badgeQueue.contains { $0.id == new.id } }
+                seenBadgesRaw = Badges.encodeSeen(result.seen)
+                seenBadgesStarted = true
             }
         } else {
             OnboardingView()

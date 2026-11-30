@@ -130,6 +130,13 @@ struct StatsView: View {
                 TogetherCard(record: together, friendName: friend.shortName)
                     .padding(.horizontal, Spacing.m)
             }
+
+            // "10 wins vs Max" etc. (Phase 5), independent of the filters.
+            let friendBadges = Badges.forFriend(friend, me: me, matches: allMatches)
+            if !friendBadges.isEmpty {
+                BadgeSection(badges: friendBadges)
+                    .padding(.horizontal, Spacing.m)
+            }
         }
     }
 

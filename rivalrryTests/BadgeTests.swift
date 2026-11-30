@@ -193,4 +193,23 @@ struct BadgeTests {
         #expect(Badges.decodeSeen(Badges.encodeSeen(seen)) == seen)
         #expect(Badges.decodeSeen("").isEmpty)
     }
+
+    @Test func firstTimeEverythingCountsAsSeenWithoutAnimation() throws {
+        let f = try Fixture()
+        for _ in 0..<5 { f.add(.football, .win, vs: [f.max]) }
+        let badges = Badges.all(of: f.me, friends: [f.max], matches: f.matches)
+
+        // After the update (or "Reset All Data"): badges you already have don't animate.
+        let first = Badges.announce(badges, seen: [], started: false)
+        #expect(first.show.isEmpty)
+        #expect(first.seen == ["first-win", "on-fire"])
+
+        // A new one later does, once.
+        let hatTrickDay = f.advanceDate()
+        for offset in 0..<3 { f.add(.football, .win, vs: [f.max], date: hatTrickDay.addingTimeInterval(Double(offset) * 60)) }
+        let later = Badges.all(of: f.me, friends: [f.max], matches: f.matches)
+        let second = Badges.announce(later, seen: first.seen, started: true)
+        #expect(second.show.map(\.title) == ["Hat-trick"])
+        #expect(Badges.announce(later, seen: second.seen, started: true).show.isEmpty)
+    }
 }
