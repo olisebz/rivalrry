@@ -129,7 +129,10 @@ struct MatchEntryView: View {
 
     @State private var draft: MatchDraft
     @State private var showsDetails = false
+    @FocusState private var locationFocused: Bool
     @Query private var allPlayers: [Player]
+    /// For the location suggestions.
+    @Query private var allMatches: [Match]
 
     /// Everyone who can be picked for teams and races.
     private var players: [Player] { pool ?? allPlayers }
@@ -231,7 +234,7 @@ struct MatchEntryView: View {
                         Text("More details")
                             .font(.body)
                             .foregroundStyle(Color.rvTextPrimary)
-                        Text("Date, note")
+                        Text("Date, note, location, photo")
                             .font(.subheadline)
                             .foregroundStyle(Color.rvTextSecondary)
                     }
@@ -258,6 +261,50 @@ struct MatchEntryView: View {
                     .onChange(of: draft.note) { _, note in
                         if note.count > MatchDraft.noteLimit { draft.note = String(note.prefix(MatchDraft.noteLimit)) }
                     }
+                locationField
+                MatchPhotoField(photo: $draft.photo)
+            }
+        }
+    }
+
+    /// Free text with earlier locations as suggestions while typing (Phase 5).
+    private var locationField: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.s) {
+                Image(systemName: "mappin.and.ellipse")
+                    .foregroundStyle(Color.rvTextSecondary)
+                TextField("Location", text: $draft.location)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .focused($locationFocused)
+            }
+            .padding(Spacing.m)
+            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: Radius.button, style: .continuous))
+            .onChange(of: draft.location) { _, location in
+                if location.count > MatchDraft.locationLimit {
+                    draft.location = String(location.prefix(MatchDraft.locationLimit))
+                }
+            }
+
+            if locationFocused {
+                let suggestions = MatchDraft.locationSuggestions(for: draft.location, in: allMatches)
+                if !suggestions.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Spacing.s) {
+                            ForEach(suggestions, id: \.self) { place in
+                                Button(place) {
+                                    draft.location = place
+                                    locationFocused = false
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Color.rvTextPrimary)
+                                .padding(.horizontal, Spacing.m)
+                                .frame(minHeight: 36)
+                                .background(Color.rvSurface, in: Capsule())
+                            }
+                        }
+                    }
+                }
             }
         }
     }

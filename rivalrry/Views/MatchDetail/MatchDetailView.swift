@@ -18,6 +18,7 @@ struct MatchDetailView: View {
     @State private var isConfirmingDelete = false
     @State private var deleteOnDisappear = false
     @State private var isConfirmingDeletionRequest = false
+    @State private var showsPhoto = false
     @State private var errorMessage: String?
 
     // SwiftData doesn't keep the order of participants: pick you on side A and the friend on side B.
@@ -43,6 +44,28 @@ struct MatchDetailView: View {
                         Text(note)
                             .font(.body)
                             .foregroundStyle(Color.rvTextPrimary)
+                    }
+                }
+                if let location = match.location, !location.isEmpty {
+                    section("Location") {
+                        Label(location, systemImage: "mappin.and.ellipse")
+                            .font(.body)
+                            .foregroundStyle(Color.rvTextPrimary)
+                    }
+                }
+                if let photo = match.photo, let image = UIImage(data: photo) {
+                    section("Photo") {
+                        Button { showsPhoto = true } label: {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 240)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Match photo")
+                        .accessibilityHint("Shows the photo full screen")
                     }
                 }
                 if match.canDelete(by: me) {
@@ -72,6 +95,11 @@ struct MatchDetailView: View {
             }
         }
         .sheet(isPresented: $isEditing) { editSheet }
+        .fullScreenCover(isPresented: $showsPhoto) {
+            if let photo = match.photo, let image = UIImage(data: photo) {
+                PhotoFullScreenView(image: image)
+            }
+        }
         .confirmationDialog("Delete match?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete Match", role: .destructive) {
                 deleteOnDisappear = true
@@ -542,12 +570,9 @@ struct MatchDetailView: View {
                                initialDraft: MatchDraft(match: match, friend: friend),
                                onCancel: { isEditing = false }) { draft in
                     guard draft.isValid else { return }
-                    if match.status == .confirmed {
-                        // The old result keeps counting until the change is confirmed (plan.md §4 S3).
-                        MatchSync.proposeChange(draft, to: match, context: context)
-                    } else {
-                        draft.apply(to: match, context: context)
-                    }
+                    // A confirmed result keeps counting until the change is confirmed (plan.md §4 S3);
+                    // location and photo alone apply right away.
+                    MatchSync.saveEdit(draft, to: match, friend: friend, context: context)
                     Task { try? await online.syncMatches(me: me, context: context) }
                     isEdited = false
                     isEditing = false
@@ -566,6 +591,7 @@ struct MatchDetailView: View {
     let match = Rivalry.matches(of: me, with: max, in: (try? container.mainContext.fetch(FetchDescriptor<Match>())) ?? [])
         .first { $0.sportType == .badminton }!
     match.note = "Close one in the third set."
+    match.location = "Sports hall Nord"
     return NavigationStack {
         MatchDetailView(match: match, me: me)
     }
@@ -597,4 +623,40 @@ struct MatchDetailView: View {
         MatchDetailView(match: race, me: me, friend: max)
     }
     .modelContainer(container)
+}
+
+/// The match photo full screen on black, zoomable, closed with "Done" (Phase 5).
+private struct PhotoFullScreenView: View {
+    let image: UIImage
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        NavigationStack {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(zoom * pinch)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
+                .gesture(
+                    MagnifyGesture()
+                        .updating($pinch) { value, state, _ in state = value.magnification }
+                        .onEnded { value in zoom = min(max(zoom * value.magnification, 1), 4) }
+                )
+                .onTapGesture(count: 2) {
+                    withAnimation(.spring(duration: 0.3)) { zoom = zoom > 1 ? 1 : 2 }
+                }
+                .accessibilityLabel("Match photo")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+                .toolbarBackground(.hidden, for: .navigationBar)
+        }
+        .preferredColorScheme(.dark)
+    }
 }

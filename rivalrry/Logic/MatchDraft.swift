@@ -53,8 +53,13 @@ struct MatchDraft: Equatable {
     // "More details"
     var date = Date()
     var note = ""
+    /// Free text, e.g. "Sports hall Nord" (Phase 5). Travels with online matches.
+    var location = ""
+    /// One photo as compressed JPEG (Phase 5). Stays on this device for now.
+    var photo: Data?
 
     static let noteLimit = 200
+    static let locationLimit = 60
 
     /// - Parameter bestOf: default format, e.g. from S9 settings. Falls back to plan.md §2.2.
     init(sport: Sport, bestOf: Int? = nil) {
@@ -338,7 +343,7 @@ struct MatchDraft: Equatable {
         if isRace {
             match.participants = raceParticipants(me: me, friend: friend)
             match.distanceMeters = sport.usesDistance ? distanceMeters : nil
-            match.note = note.isEmpty ? nil : String(note.prefix(Self.noteLimit))
+            writeDetails(to: match)
             MatchSync.prepareNew(match)
             return match
         }
@@ -377,8 +382,16 @@ struct MatchDraft: Equatable {
         MatchSync.prepareEdited(match)
     }
 
-    private func write(to match: Match, context: ModelContext) {
+    /// Note, location and photo from "More details".
+    func writeDetails(to match: Match) {
         match.note = note.isEmpty ? nil : String(note.prefix(Self.noteLimit))
+        let place = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        match.location = place.isEmpty ? nil : String(place.prefix(Self.locationLimit))
+        match.photo = photo
+    }
+
+    private func write(to match: Match, context: ModelContext) {
+        writeDetails(to: match)
         let mine = match.participants(on: .a).first
         let theirs = match.participants(on: .b).first
 
@@ -425,6 +438,8 @@ struct MatchDraft: Equatable {
         self.init(sport: match.sport)
         date = match.date
         note = match.note ?? ""
+        location = match.location ?? ""
+        photo = match.photo
         mode = match.mode
         if match.mode == .team {
             teamsLocked = true
@@ -517,4 +532,39 @@ struct RaceEntry: Equatable, Identifiable {
     var dnf = false
 
     var id: UUID { player.id }
+}
+
+// MARK: - Location & photo (Phase 5)
+
+extension MatchDraft {
+    /// `true` if, compared with the saved match, only location and/or photo changed. Those apply right
+    /// away, even on a `Confirmed` match (they don't change the result).
+    func changesOnlyLocationOrPhoto(of match: Match, friend: Player?) -> Bool {
+        var saved = MatchDraft(match: match, friend: friend)
+        var edited = self
+        guard saved.location != edited.location || saved.photo != edited.photo else { return false }
+        saved.location = ""
+        saved.photo = nil
+        edited.location = ""
+        edited.photo = nil
+        return saved == edited
+    }
+
+    /// Earlier locations that start with (or contain) what was typed, most recently used first.
+    /// Without input: the most recent ones. The exact text typed is not suggested again.
+    static func locationSuggestions(for text: String, in matches: [Match], limit: Int = 3) -> [String] {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var seen = Set<String>()
+        // Friends' matches without you aren't shown anywhere, so their places aren't suggested either.
+        let recent = matches
+            .filter { !$0.rankingOnly }
+            .sorted { $0.date > $1.date }
+            .compactMap(\.location)
+            .filter { seen.insert($0.lowercased()).inserted }
+            .filter { $0.caseInsensitiveCompare(typed) != .orderedSame }
+        guard !typed.isEmpty else { return Array(recent.prefix(limit)) }
+        let starts = recent.filter { $0.lowercased().hasPrefix(typed.lowercased()) }
+        let contains = recent.filter { !starts.contains($0) && $0.localizedCaseInsensitiveContains(typed) }
+        return Array((starts + contains).prefix(limit))
+    }
 }

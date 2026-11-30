@@ -31,6 +31,21 @@ enum MatchSync {
 
     // MARK: - Actions
 
+    /// S3 "Edit". Only location and/or photo changed: applied right away without a new version, so nobody
+    /// confirms again, even on a `Confirmed` match (Phase 5); the location goes online in place.
+    /// Otherwise a confirmed match gets a proposed change, the others are overwritten (plan.md §4 S3).
+    static func saveEdit(_ draft: MatchDraft, to match: Match, friend: Player?, context: ModelContext) {
+        if draft.changesOnlyLocationOrPhoto(of: match, friend: friend) {
+            let oldLocation = match.location
+            draft.writeDetails(to: match)
+            if match.status != .local, match.location != oldLocation { match.needsUpload = true }
+        } else if match.status == .confirmed {
+            proposeChange(draft, to: match, context: context)
+        } else {
+            draft.apply(to: match, context: context)
+        }
+    }
+
     /// "Edit" on a confirmed match (plan.md §4 S3): the change becomes a new request, the old result
     /// keeps counting until all opponents confirm it.
     static func proposeChange(_ draft: MatchDraft, to match: Match, context: ModelContext) {
@@ -214,6 +229,8 @@ enum MatchSync {
             match.pendingChange = change
             match.deletionRequest = deletion
             match.remindedAt = record.remindedAt
+            // The creator can change the location without a new version (Phase 5).
+            match.location = effective.location
             apply(confirmation, to: match)
         }
 
