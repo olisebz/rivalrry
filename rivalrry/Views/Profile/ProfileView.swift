@@ -32,6 +32,7 @@ struct ProfileView: View {
                         BadgeSection(badges: Badges.all(of: me, friends: players.filter { !$0.isMe }, matches: matches))
                     }
                     sportsSection
+                    if let me { exportButton(me) }
                     resetButton
                 }
                 .padding(Spacing.m)
@@ -171,6 +172,26 @@ struct ProfileView: View {
                 hiddenCustomRaw = SportSettings.encodeIDs(hidden)
             }
         )
+    }
+
+    // MARK: - Export
+
+    /// "Export Data" (plan.md §4 S9, Phase 5): share sheet with `rivalrry-matches.csv`.
+    private func exportButton(_ me: Player) -> some View {
+        ShareLink(item: MatchesCSVFile(text: CSVExport.csv(matches: matches, me: me)),
+                  preview: SharePreview(CSVExport.fileName)) {
+            HStack(spacing: Spacing.m) {
+                Image(systemName: "square.and.arrow.up")
+                    .frame(width: 24)
+                Text("Export Data")
+                Spacer()
+            }
+            .font(.body)
+            .foregroundStyle(Color.rvTextPrimary)
+            .padding(Spacing.m)
+            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+        .accessibilityHint("Shares all matches as a CSV file")
     }
 
     // MARK: - Reset
