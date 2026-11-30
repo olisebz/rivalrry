@@ -58,7 +58,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   `DeletionRequest`), `MatchSync`, `AccountLinking`, `Outbox` (+ `PendingAction` model), `Connectivity`.
   `Logic/Match+Online.swift` = status texts, rights, `MatchRequests` (S6 sections). Views: `Views/AddFriend/`,
   `Views/Requests/`, `Views/FriendDetail/LinkAccountView.swift`, `Views/Profile/UsernameFormView.swift`.
-- Tabs: "Rivals", "Requests" (S6, badge), "Profile". "Rankings" (S7) comes in Phase 4.
+- Tabs: "Rivals", "Requests" (S6, badge), "Profile". "Rankings" (S7, Phase 4) sits between "Requests" and "Profile".
 - Username (3–20, a–z 0–9 _) is chosen in S9; without a username nothing goes online.
 - Invite link `rivalrry://invite/<username>` (Universal Links in Phase 3b). S4 = search, own QR code,
   "Share Invite Link", "Scan QR Code" on top, row "Add Local Friend" below. Accepted online friends become
@@ -131,7 +131,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   5 "Score Margin", "Activity", sport tiles · 6 S5 Quick Add · 7 Custom sports · extra: "Elo" in Profile.
   Phase 3: 1 username, profile sync · 2 invite friends + friend requests · 3 match sync, `MatchResponse`,
   status · 4 S6 Requests · 5 "Link to Account" + import · 6 Offline mode (push moved to Phase 3b).
-  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift`.
+  Phase 4: 1 `PlayerGroup` model + group sync · 2 S1 "Groups" + "New Group" · 3 S8 Group Detail · 4 S8 "Add Match" (Quick Add sheet with the group; group lists say "vs Max") · 5 friends' matches (`fetchMatches(among:)`, `rankingOnly`) + `Logic/Rankings.swift` · 6 S7 "Rankings" tab + S8 "Ranking" (`Views/Rankings/`).
 
 ## Commits
 - Never commit or push yourself. After each step, give the user a copy-paste command, run from the

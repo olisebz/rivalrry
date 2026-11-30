@@ -1,7 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Onboarding on first launch, then the tab bar: "Rivals", "Requests" (Phase 3), "Profile" (plan.md §3).
+/// Onboarding on first launch, then the tab bar: "Rivals", "Requests" (Phase 3), "Rankings" (Phase 4),
+/// "Profile" (plan.md §3).
 struct RootView: View {
     @AppStorage(SportSettings.onboardedKey) private var isOnboarded = false
     @Query private var players: [Player]
@@ -28,6 +29,8 @@ struct RootView: View {
                     .tabItem { Label("Requests", systemImage: "tray") }
                     // Badge = things you need to handle (plan.md §4 S6).
                     .badge(badgeCount)
+                RankingsView()
+                    .tabItem { Label("Rankings", systemImage: "trophy") }
                 ProfileView()
                     .tabItem { Label("Profile", systemImage: "person.crop.circle") }
             }

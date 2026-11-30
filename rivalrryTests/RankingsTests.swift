@@ -252,4 +252,11 @@ struct RankingsTests {
         #expect(records.allSatisfy { MatchSync.confirmedVersion(of: $0, responses: responses) != nil })
         #expect(records.allSatisfy { !$0.userIDs.contains("local-user") })
     }
+
+    // MARK: - S7 (step 6)
+
+    @Test func recordText() {
+        #expect(Record(wins: 3, losses: 1).text == "3 – 1")
+        #expect(Record(wins: 3, losses: 1, draws: 2).text == "3 – 1 – 2")
+    }
 }

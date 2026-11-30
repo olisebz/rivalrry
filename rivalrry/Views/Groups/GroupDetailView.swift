@@ -3,7 +3,7 @@ import SwiftData
 
 /// S8 – Group Detail (plan.md §4 S8): name, symbol, members and the group's recent matches.
 /// "Edit Group" renames it and adds or removes members; "Leave Group" removes you for everyone.
-/// "Add Match" only offers group members. The group ranking follows in step 6.
+/// "Add Match" only offers group members. The group ranking only counts the group's matches.
 struct GroupDetailView: View {
     let group: PlayerGroup
 
@@ -36,6 +36,7 @@ struct GroupDetailView: View {
                             isAddingMatch = true
                         }
                     } else {
+                        RankingSection(scope: .group(group), title: "Ranking")
                         recentMatches(Array(matches.prefix(5)), me: me)
                     }
                 }
