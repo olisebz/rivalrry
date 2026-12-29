@@ -29,7 +29,10 @@ enum Username {
         let cleaned = cleaned(username)
         if cleaned.count < minLength { return .tooShort }
         if cleaned.count > maxLength { return .tooLong }
-        let allowed = cleaned.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" }
-        return allowed ? nil : .invalidCharacters
+        return cleaned.allSatisfy(isAllowed) ? nil : .invalidCharacters
+    }
+
+    nonisolated static func isAllowed(_ character: Character) -> Bool {
+        character.isASCII && (("a"..."z").contains(character) || ("0"..."9").contains(character) || character == "_")
     }
 }

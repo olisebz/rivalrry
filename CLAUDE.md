@@ -41,7 +41,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
         matches; deleting a sport deletes its matches.
 
 ## Where we stand
-- Phase 1, 2, 3, 4 and 5 are done. 397 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
+- Phase 1, 2, 3, 4 and 5 are done. 409 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
   `PhaseFourDoneTests` / `PhaseFiveDoneTests` check the "Done when" criteria; Phase 4's and 5's were agreed
   with the user, see below). The App Store release moved to the end of Phase 3b.
 - The paid Apple Developer account is active (team `AQPX39ZW7R`), Phase 3b has started. All online features run behind the
@@ -81,10 +81,15 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   drops an action on `OnlineError.isRefusal`; everything else keeps the queue.
 - SwiftData's own iCloud sync is off: every `ModelConfiguration` needs `cloudKitDatabase: .none`.
 - Steps: 1 signing, bundle IDs, App Group (done) · 2 preparation: SwiftData + Outbox fix, iCloud entitlement,
-  schema (done; the user imports the schema) · 3 `CloudKitBackend`: profile, username, search · 4 friend
+  schema (done, imported into development) · 3 `CloudKitBackend`: profile, username, search (done) · 4 friend
   requests, answers, account links · 5 matches, responses, deletion, friends' matches · 6 groups ·
   7 switch over: iPhones use CloudKit, debug builds in the simulator keep the test users with their own
   store · 8 test with two devices. Then push, Universal Links, "Delete Account", TestFlight (plan.md §8).
+- Built so far: `Online/CloudDatabase.swift` (`CloudDatabase` protocol, `PublicCloudDatabase`, `CloudRecord` with
+  the real creator, `OnlineError.translate`), `Online/CloudKitBackend.swift` (not an `OnlineBackend` until step 6,
+  not used by the app yet). Tests use `FakeCloudDatabase` (`rivalrryTests/CloudKitProfileTests.swift`): one
+  `Server`, one database per user. Changing the username frees the old one. Search shows at most 50 users.
+  Not yet run against the real server.
 - `xcodebuild test -scheme rivalrry` doesn't work (the auto-generated scheme has no test action there): run
   the tests in Xcode, or from a temporary copy of the project with a test scheme.
 
