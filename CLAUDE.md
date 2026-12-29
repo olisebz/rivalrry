@@ -41,7 +41,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
         matches; deleting a sport deletes its matches.
 
 ## Where we stand
-- Phase 1, 2, 3, 4 and 5 are done. 419 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
+- Phase 1, 2, 3, 4 and 5 are done. 433 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
   `PhaseFourDoneTests` / `PhaseFiveDoneTests` check the "Done when" criteria; Phase 4's and 5's were agreed
   with the user, see below). The App Store release moved to the end of Phase 3b.
 - The paid Apple Developer account is active (team `AQPX39ZW7R`), Phase 3b has started. All online features run behind the
@@ -82,7 +82,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - SwiftData's own iCloud sync is off: every `ModelConfiguration` needs `cloudKitDatabase: .none`.
 - Steps: 1 signing, bundle IDs, App Group (done) · 2 preparation: SwiftData + Outbox fix, iCloud entitlement,
   schema (done, imported into development) · 3 `CloudKitBackend`: profile, username, search (done) · 4 friend
-  requests, answers, account links (done) · 5 matches, responses, deletion, friends' matches · 6 groups ·
+  requests, answers, account links (done) · 5 matches, responses, deletion, friends' matches (done) · 6 groups ·
   7 switch over: iPhones use CloudKit, debug builds in the simulator keep the test users with their own
   store · 8 test with two devices. Then push, Universal Links, "Delete Account", TestFlight (plan.md §8).
 - Built so far: `Online/CloudDatabase.swift` (`CloudDatabase` protocol, `PublicCloudDatabase`, `CloudRecord` with
@@ -91,7 +91,13 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   `Server`, one database per user. Changing the username frees the old one. Search shows at most 50 users.
   Records you saved in the last 15 minutes are also fetched by name (`records(_:where:is:)` + `save`), because
   queries can miss them. A request can be answered only once. `fetchProfiles(userIDs:)` loads all friends at once.
-  Not yet run against the real server.
+  Matches: unreadable or forged records are left out; a proposed change only counts with the same creator,
+  players and opponents (editing never changes them). `MatchRecord` is stored as JSON, so new fields must be
+  optional, or older app versions can't read the match. Responses count from the server's time
+  (`CloudRecord.savedAt`) and refer to the match with "delete self". Answering a deleted match throws
+  `.requestNotFound`.
+  Not yet run against the real server. Check in step 8: can an opponent save a response with a "delete self"
+  reference to someone else's match, and does deleting the match remove it?
 - `xcodebuild test -scheme rivalrry` doesn't work (the auto-generated scheme has no test action there): run
   the tests in Xcode, or from a temporary copy of the project with a test scheme.
 

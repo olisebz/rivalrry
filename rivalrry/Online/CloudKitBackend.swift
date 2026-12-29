@@ -3,8 +3,7 @@ import Foundation
 
 /// The real server: CloudKit's Public Database (Phase 3b, schema in `cloudkit/schema.ckdb`).
 ///
-/// Built step by step: profiles, usernames, friend requests and account links so far. It becomes an
-/// `OnlineBackend` once matches and groups are there; until then the app uses `InMemoryBackend`.
+/// Built step by step: everything but groups so far. It becomes an `OnlineBackend` once they are there; until then the app uses `InMemoryBackend`.
 ///
 /// Every signed-in user can create records, with any content. So a record only counts if the user it
 /// names is the one who created it.
@@ -19,6 +18,8 @@ final class CloudKitBackend {
     private let now: () -> Date
     /// Names of the records you saved lately, by type, see `records(_:where:is:)`.
     private var recentlySaved: [String: [String: Date]] = [:]
+    /// Names of the records you deleted lately; queries can still find them for a moment.
+    private var recentlyDeleted: [String: Date] = [:]
 
     init(database: any CloudDatabase, now: @escaping () -> Date = Date.init) {
         self.database = database
@@ -172,29 +173,151 @@ final class CloudKitBackend {
         }
     }
 
+    // MARK: - Matches
+
+    func fetchMatches() async throws -> [MatchRecord] {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let predicate = NSPredicate(format: "participantUserIDs CONTAINS %@", me)
+            return try await records("Match", matching: predicate) {
+                ($0["participantUserIDs"] as? [String])?.contains(me) == true
+            }
+            .compactMap(Self.match)
+            .filter { $0.userIDs.contains(me) }
+            .sorted { $0.date > $1.date }
+        }
+    }
+
+    /// Every participant is a friend, so the creator is one too: that's what the query looks for.
+    func fetchMatches(among userIDs: [String]) async throws -> [MatchRecord] {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let allowed = Set(userIDs).subtracting([me])
+            var found: [MatchRecord] = []
+            for batch in Self.batches(allowed.sorted()) {
+                let query = CKQuery(recordType: "Match", predicate: NSPredicate(format: "creatorUserID IN %@", batch))
+                found += try await database.records(matching: query, limit: nil).compactMap(Self.match)
+            }
+            return found.filter { Set($0.userIDs).isSubset(of: allowed) }.sorted { $0.date > $1.date }
+        }
+    }
+
+    func saveMatch(_ match: MatchRecord) async throws {
+        try await OnlineError.translating {
+            guard match.creatorUserID == (try await database.currentUserID()) else { throw OnlineError.notAllowed }
+            let content = try JSONEncoder().encode(match)
+            let name = Self.matchName(match.id)
+            try await retryingConflict {
+                let existing = try await database.records(named: [name]).first
+                guard existing == nil || existing?.creatorUserID == match.creatorUserID else { throw OnlineError.notAllowed }
+                let record = existing?.record ?? CKRecord(recordType: "Match", recordID: .init(recordName: name))
+                record["creatorUserID"] = match.creatorUserID
+                record["participantUserIDs"] = match.userIDs
+                record["date"] = match.date
+                record["version"] = match.version
+                record["remindedAt"] = match.remindedAt
+                record["contentVersion"] = 1
+                record["content"] = content
+                try await save(record)
+            }
+        }
+    }
+
+    /// The responses go with it: they refer to the match with "delete self".
+    func deleteMatch(id: UUID) async throws {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let name = Self.matchName(id)
+            guard let existing = try await database.records(named: [name]).first else { return }
+            guard existing.creatorUserID == me else { throw OnlineError.notAllowed }
+            try await database.deleteRecord(named: name)
+            recentlySaved["Match"]?[name] = nil
+            recentlyDeleted[name] = now()
+        }
+    }
+
+    // MARK: - Responses
+
+    func fetchResponses(matchIDs: [UUID]) async throws -> [MatchResponse] {
+        try await OnlineError.translating {
+            var found: [MatchResponse] = []
+            for batch in Self.batches(Set(matchIDs.map(\.uuidString)).sorted()) {
+                let predicate = NSPredicate(format: "matchID IN %@", batch)
+                found += try await records("MatchResponse", matching: predicate) {
+                    ($0["matchID"] as? String).map(batch.contains) == true
+                }
+                .compactMap(Self.response)
+            }
+            return found.sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
+    /// One record per user and version (confirm/reject), and one per user for deletion answers: a new answer
+    /// replaces the old one. Throws `.requestNotFound` if the match is gone.
+    func saveResponse(_ response: MatchResponse) async throws {
+        try await OnlineError.translating {
+            guard response.userID == (try await database.currentUserID()) else { throw OnlineError.notAllowed }
+            let matchName = Self.matchName(response.matchID)
+            guard let match = try await database.records(named: [matchName]).compactMap(Self.match).first else {
+                throw OnlineError.requestNotFound
+            }
+            guard match.userIDs.contains(response.userID) else { throw OnlineError.notAllowed }
+            let name = Self.responseName(response)
+            try await retryingConflict {
+                let record = try await database.records(named: [name]).first?.record
+                    ?? CKRecord(recordType: "MatchResponse", recordID: .init(recordName: name))
+                record["match"] = CKRecord.Reference(recordID: .init(recordName: matchName), action: .deleteSelf)
+                record["matchID"] = response.matchID.uuidString
+                record["matchVersion"] = response.matchVersion
+                // For the push notifications.
+                record["matchCreatorUserID"] = match.creatorUserID
+                record["participantUserIDs"] = match.userIDs
+                record["responseID"] = response.id.uuidString
+                record["userID"] = response.userID
+                record["kind"] = response.kind.rawValue
+                record["reason"] = response.reason
+                record["createdAt"] = response.createdAt
+                try await save(record)
+            }
+        }
+    }
+
     // MARK: - Reading and saving
 
-    /// All records with this value in `field`. A record can be missing from queries for a moment after it
-    /// was saved, so the ones you saved lately are also fetched by name, which is always up to date.
+    /// Queries accept only a limited number of values after `IN`.
+    private static func batches(_ values: [String]) -> [[String]] {
+        stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
+    }
+
+    /// All records with this value in `field`.
     private func records(_ type: String, where field: String, is value: String) async throws -> [CloudRecord] {
-        let query = CKQuery(recordType: type, predicate: NSPredicate(format: "%K == %@", field, value))
+        try await records(type, matching: NSPredicate(format: "%K == %@", field, value)) { $0[field] as? String == value }
+    }
+
+    /// All records the server finds with `predicate`. Queries lag behind for a moment, so the records you saved
+    /// lately are also fetched by name (always up to date) if they match, and deleted ones are left out.
+    private func records(_ type: String, matching predicate: NSPredicate,
+                         matches: (CKRecord) -> Bool) async throws -> [CloudRecord] {
+        let query = CKQuery(recordType: type, predicate: predicate)
         var found = Dictionary(try await database.records(matching: query, limit: nil).map { ($0.name, $0) }) { first, _ in first }
 
         let oldest = now().addingTimeInterval(-Self.queryDelay)
         let recent = (recentlySaved[type] ?? [:]).filter { $0.value > oldest }
         recentlySaved[type] = recent
         if !recent.isEmpty {
-            for record in try await database.records(named: Array(recent.keys))
-            where record.record[field] as? String == value {
+            for record in try await database.records(named: Array(recent.keys)) where matches(record.record) {
                 found[record.name] = record
             }
         }
+        recentlyDeleted = recentlyDeleted.filter { $0.value > oldest }
+        for name in recentlyDeleted.keys { found[name] = nil }
         return Array(found.values)
     }
 
     private func save(_ record: CKRecord) async throws {
         try await database.save(record)
         recentlySaved[record.recordType, default: [:]][record.recordID.recordName] = now()
+        recentlyDeleted[record.recordID.recordName] = nil
     }
 
     /// If your other device saved the same record at the same moment: once more on top of that.
@@ -277,6 +400,46 @@ final class CloudKitBackend {
               let linkedAt = cloud.record["linkedAt"] as? Date else { return nil }
         return LinkRecord(userID: userID, friendUserID: friendUserID, localMatchCount: count,
                           importerUserID: cloud.record["importerUserID"] as? String, linkedAt: linkedAt)
+    }
+
+    private static func matchName(_ id: UUID) -> String { "match-\(id.uuidString)" }
+
+    private static func responseName(_ response: MatchResponse) -> String {
+        response.kind.isDeletion
+            ? "deletion-\(response.matchID.uuidString)-\(response.userID)"
+            : "response-\(response.matchID.uuidString)-\(response.matchVersion)-\(response.userID)"
+    }
+
+    /// A genuine match: created by the user it names, who takes part in it. Matches this version of the app
+    /// can't read are left out.
+    private static func match(from cloud: CloudRecord) -> MatchRecord? {
+        guard let content = cloud.record["content"] as? Data,
+              var match = try? JSONDecoder().decode(MatchRecord.self, from: content),
+              cloud.name == matchName(match.id), match.creatorUserID == cloud.creatorUserID,
+              match.userIDs.contains(match.creatorUserID) else { return nil }
+        // A change can't swap players or sides, or the creator could choose who confirms it.
+        if let change = match.proposedChange,
+           change.id != match.id || change.creatorUserID != match.creatorUserID || change.version <= match.version
+            || change.userIDs.sorted() != match.userIDs.sorted()
+            || change.opponentUserIDs.sorted() != match.opponentUserIDs.sorted() {
+            match.proposedChange = nil
+        }
+        return match
+    }
+
+    /// A genuine response: created by the user it names. It counts from when the server got it, because
+    /// deletion answers are compared by time and phone clocks can be wrong.
+    private static func response(from cloud: CloudRecord) -> MatchResponse? {
+        let record = cloud.record
+        guard let userID = record["userID"] as? String, userID == cloud.creatorUserID,
+              let matchID = (record["matchID"] as? String).flatMap(UUID.init),
+              let version = record["matchVersion"] as? Int,
+              let id = (record["responseID"] as? String).flatMap(UUID.init),
+              let kind = (record["kind"] as? String).flatMap(MatchResponse.Kind.init),
+              let createdAt = cloud.savedAt ?? record["createdAt"] as? Date else { return nil }
+        let response = MatchResponse(id: id, matchID: matchID, matchVersion: version, userID: userID, kind: kind,
+                                     reason: record["reason"] as? String, createdAt: createdAt)
+        return cloud.name == responseName(response) ? response : nil
     }
 
     /// Creates or updates your profile record and returns the username it had before.

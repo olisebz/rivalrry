@@ -1,11 +1,12 @@
 import CloudKit
 import Foundation
 
-/// A record together with the user who created it. The server sets the creator, so unlike the fields of a
-/// record it can't be forged.
+/// A record together with the user who created it and when it was last saved. The server sets both, so
+/// unlike the fields of a record they can't be forged or depend on a phone's clock.
 struct CloudRecord {
     let record: CKRecord
     let creatorUserID: String?
+    let savedAt: Date?
 
     var name: String { record.recordID.recordName }
 }
@@ -92,7 +93,8 @@ final class PublicCloudDatabase: CloudDatabase {
     }
 
     private static func cloudRecord(_ record: CKRecord, me: String) -> CloudRecord {
-        CloudRecord(record: record, creatorUserID: creatorUserID(record.creatorUserRecordID, me: me))
+        CloudRecord(record: record, creatorUserID: creatorUserID(record.creatorUserRecordID, me: me),
+                    savedAt: record.modificationDate)
     }
 
     /// CloudKit calls you `__defaultOwner__` on your own records instead of using your ID.
@@ -119,7 +121,7 @@ extension OnlineError {
             return OnlineError.noAccount
         case .permissionFailure:
             return OnlineError.notAllowed
-        case .unknownItem:
+        case .unknownItem, .referenceViolation:
             return OnlineError.requestNotFound
         case .operationCancelled:
             return CancellationError()

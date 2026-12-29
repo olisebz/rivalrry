@@ -10,9 +10,12 @@ final class FakeCloudDatabase: CloudDatabase {
             var record: CKRecord
             var creator: String
             var tag: Int
+            var savedAt: Date
         }
         var stored: [String: Stored] = [:]
         var lastTag = 0
+        /// The server's clock; goes on by one second with every save.
+        var time = Date(timeIntervalSince1970: 1_000_000)
         /// Records queries don't find yet, like shortly after saving.
         var notInQueries: Set<String> = []
     }
@@ -73,7 +76,9 @@ final class FakeCloudDatabase: CloudDatabase {
             uploadedPhotos += 1
         }
         server.lastTag += 1
-        server.stored[name] = .init(record: copy, creator: existing?.creator ?? userID, tag: server.lastTag)
+        server.stored[name] = .init(record: copy, creator: existing?.creator ?? userID, tag: server.lastTag,
+                                    savedAt: server.time)
+        server.time.addTimeInterval(1)
     }
 
     func deleteRecord(named name: String) async throws {
@@ -81,12 +86,20 @@ final class FakeCloudDatabase: CloudDatabase {
         guard let existing = server.stored[name] else { return }
         guard existing.creator == userID else { throw CKError(.permissionFailure) }
         server.stored[name] = nil
+        // References with "delete self" go with it.
+        let owned = server.stored.filter { _, stored in
+            stored.record.allKeys().contains {
+                guard let reference = stored.record[$0] as? CKRecord.Reference else { return false }
+                return reference.action == .deleteSelf && reference.recordID.recordName == name
+            }
+        }
+        for name in owned.keys { server.stored[name] = nil }
     }
 
     private func fetched(_ stored: Server.Stored) -> CloudRecord {
         let copy = stored.record.copy() as! CKRecord
         copy["fakeTag"] = stored.tag
-        return CloudRecord(record: copy, creatorUserID: stored.creator)
+        return CloudRecord(record: copy, creatorUserID: stored.creator, savedAt: stored.savedAt)
     }
 }
 
