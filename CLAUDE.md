@@ -41,7 +41,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
         matches; deleting a sport deletes its matches.
 
 ## Where we stand
-- Phase 1, 2, 3, 4 and 5 are done. 394 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
+- Phase 1, 2, 3, 4 and 5 are done. 397 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
   `PhaseFourDoneTests` / `PhaseFiveDoneTests` check the "Done when" criteria; Phase 4's and 5's were agreed
   with the user, see below). The App Store release moved to the end of Phase 3b.
 - The paid Apple Developer account is active (team `AQPX39ZW7R`), Phase 3b has started. All online features run behind the
@@ -51,8 +51,8 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Phase 3b IDs: app `online.zenger.Rivalrry`, widget `online.zenger.Rivalrry.RivalWidget`, tests
   `online.zenger.RivalrryTests`, App Group `group.online.zenger.Rivalrry`. Entitlements apply to all SDKs.
   iCloud container `iCloud.online.zenger.Rivalrry`. Signed device build works (the user's iPhone is
-  registered). The App ID has iCloud, Push and Associated Domains; the entitlements file doesn't yet.
-  Phase 3b done steps: 1 signing, new bundle IDs, App Group.
+  registered). The App ID has iCloud, Push and Associated Domains; the entitlements file has App Group and
+  iCloud (CloudKit), the other two come with their features.
 - Simulator check of Phases 2–4 done (iPhone 18 Pro, light + dark) and its fixes made; not fixed (minor, left
   for later): "No user found." flashes in S4 search, S6 divider inset,
   S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
@@ -63,6 +63,30 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   "Sports" toggles stay grey ("green is rare"); the Add Match date picker uses the device format (setting
   en_US on the picker alone made it flip format on first render).
 - Next: Phase 3b (plan.md §8), step by step.
+
+## Phase 3b: CloudKit plan (agreed with the user, keep these decisions)
+- Schema = `cloudkit/schema.ckdb` (Public Database): `Profile`, `Username` (username = record name, so it is
+  unique), `FriendRequest` (sender), `FriendAnswer` (recipient), `Match` (creator; query fields + the
+  `MatchRecord` as JSON), `MatchResponse`, `AccountLink`, `PlayerGroup`. Only signed-in iCloud users read;
+  only the creator writes.
+- Exception: every signed-in user can write `PlayerGroup` (any member may change a group); the app checks
+  the membership.
+- Match photos stay on the phone for now (any signed-in user could read them). Notes and locations upload
+  with the match; the privacy policy has to say that they are technically readable.
+- Forgery check: ignore records whose stated owner isn't the record's `creatorUserRecordID`.
+- New records can be missing from queries for a moment: the backend remembers its recent writes, otherwise
+  the next sync would delete a group you just created. A failed query must throw, never return a partial list.
+- Deletion answers are compared by server time, not by the phones' clocks.
+- `CloudKitBackend` maps temporary errors (network, rate limit, server busy) to `.offline`. The `Outbox` only
+  drops an action on `OnlineError.isRefusal`; everything else keeps the queue.
+- SwiftData's own iCloud sync is off: every `ModelConfiguration` needs `cloudKitDatabase: .none`.
+- Steps: 1 signing, bundle IDs, App Group (done) · 2 preparation: SwiftData + Outbox fix, iCloud entitlement,
+  schema (done; the user imports the schema) · 3 `CloudKitBackend`: profile, username, search · 4 friend
+  requests, answers, account links · 5 matches, responses, deletion, friends' matches · 6 groups ·
+  7 switch over: iPhones use CloudKit, debug builds in the simulator keep the test users with their own
+  store · 8 test with two devices. Then push, Universal Links, "Delete Account", TestFlight (plan.md §8).
+- `xcodebuild test -scheme rivalrry` doesn't work (the auto-generated scheme has no test action there): run
+  the tests in Xcode, or from a temporary copy of the project with a test scheme.
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
 - Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy

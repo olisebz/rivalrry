@@ -9,7 +9,7 @@ struct PhaseThreeDoneTests {
 
     private func store() throws -> ModelContext {
         ModelContext(try ModelContainer(for: Schema(AppSchema.models),
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
     }
 
     @Test func loggedMatchConfirmedByMaxCountsForBoth() async throws {

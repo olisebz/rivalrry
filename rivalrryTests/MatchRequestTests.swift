@@ -17,7 +17,7 @@ struct MatchRequestTests {
     private func world(autoResponses: [String: (MatchResponse.Kind, String?)] = [:],
                        matches: [MatchRecord] = []) throws -> World {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let me = Player(name: "Alex Morgan", isMe: true, cloudUserID: "me", username: "alex")
         let max = Player(name: "Max Keller", cloudUserID: "max", username: "max_keller")

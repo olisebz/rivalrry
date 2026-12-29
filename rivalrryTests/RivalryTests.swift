@@ -16,7 +16,7 @@ final class Fixture {
     init() throws {
         let schema = Schema(AppSchema.models)
         container = try ModelContainer(for: schema,
-                                       configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+                                       configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         context = ModelContext(container)
         for player in [me, max, tom, lukas] { context.insert(player) }
     }

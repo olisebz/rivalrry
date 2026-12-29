@@ -1,0 +1,115 @@
+// CloudKit schema of RIVALRRY (Public Database, container iCloud.online.zenger.Rivalrry).
+// Only signed-in iCloud users can read; only the creator can change a record (except PlayerGroup).
+
+DEFINE SCHEMA
+
+RECORD TYPE Users (
+    roles LIST<INT64>,
+    GRANT WRITE TO "_creator",
+    GRANT READ TO "_world"
+);
+
+// Public profile. Record name: profile-<userID>.
+RECORD TYPE Profile (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    userID STRING QUERYABLE,
+    username STRING QUERYABLE SORTABLE,
+    name STRING,
+    colorHex STRING,
+    photo ASSET,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Claims a username. Record name: username-<username>, so nobody can take it twice.
+RECORD TYPE Username (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    userID STRING QUERYABLE,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Belongs to the sender. Record name: request-<id>.
+RECORD TYPE FriendRequest (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    fromUserID STRING QUERYABLE,
+    toUserID STRING QUERYABLE,
+    createdAt TIMESTAMP,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Belongs to the recipient. Record name: answer-<request id>.
+RECORD TYPE FriendAnswer (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    requestID STRING QUERYABLE,
+    fromUserID STRING QUERYABLE,
+    toUserID STRING QUERYABLE,
+    accepted INT64,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Belongs to the creator. Record name: match-<id>. content = MatchRecord as JSON.
+RECORD TYPE Match (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    creatorUserID STRING QUERYABLE,
+    participantUserIDs LIST<STRING> QUERYABLE,
+    date TIMESTAMP QUERYABLE SORTABLE,
+    version INT64,
+    remindedAt TIMESTAMP,
+    contentVersion INT64,
+    content BYTES,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Belongs to whoever answers. Record name: response-<match id>-<version>-<userID> or
+// deletion-<match id>-<userID>. The match reference deletes the answers together with the match.
+RECORD TYPE MatchResponse (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    matchID STRING QUERYABLE,
+    match REFERENCE,
+    matchVersion INT64,
+    matchCreatorUserID STRING QUERYABLE,
+    participantUserIDs LIST<STRING> QUERYABLE,
+    responseID STRING,
+    userID STRING QUERYABLE,
+    kind STRING QUERYABLE,
+    reason STRING,
+    createdAt TIMESTAMP,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// "Link to Account". Record name: link-<userID>-<friendUserID>.
+RECORD TYPE AccountLink (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    userID STRING QUERYABLE,
+    friendUserID STRING QUERYABLE,
+    localMatchCount INT64,
+    importerUserID STRING,
+    linkedAt TIMESTAMP,
+    GRANT READ, CREATE TO "_icloud",
+    GRANT WRITE TO "_creator"
+);
+
+// Record name: group-<id>. Every signed-in user may write it, because any member can change a group;
+// the app checks the membership.
+RECORD TYPE PlayerGroup (
+    "___createdBy" REFERENCE QUERYABLE,
+    "___recordID" REFERENCE QUERYABLE,
+    name STRING,
+    symbolName STRING,
+    memberUserIDs LIST<STRING> QUERYABLE,
+    createdByUserID STRING,
+    createdAt TIMESTAMP,
+    GRANT READ, CREATE, WRITE TO "_icloud"
+);

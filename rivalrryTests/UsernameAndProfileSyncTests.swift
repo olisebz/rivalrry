@@ -103,7 +103,7 @@ struct UsernameAndProfileSyncTests {
 
     @Test func usernameIsStoredInSwiftData() throws {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let me = Player.ensureMe(in: container.mainContext)
         me.username = "alex"
         try container.mainContext.save()

@@ -18,7 +18,7 @@ struct GroupSyncTests {
 
     private func world(username: Bool = true, groups: [GroupRecord] = []) throws -> World {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let me = Player(name: "Alex Morgan", isMe: true,
                         cloudUserID: username ? "me" : nil, username: username ? "alex" : nil)

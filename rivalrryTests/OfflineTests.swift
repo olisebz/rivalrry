@@ -18,7 +18,7 @@ struct OfflineTests {
     private func world(matches: [MatchRecord] = [],
                        autoResponses: [String: (MatchResponse.Kind, String?)] = [:]) throws -> World {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let me = Player(name: "Alex Morgan", isMe: true, cloudUserID: "me", username: "alex")
         let max = Player(name: "Max Keller", cloudUserID: "max", username: "max_keller")
@@ -227,6 +227,37 @@ struct OfflineTests {
             try await Outbox.flush(backend: world.backend, context: world.context)
         }
         #expect(try waiting(world).count == 1)
+    }
+
+    @Test func signedOutKeepsTheQueue() async throws {
+        let (world, match) = try await theirMatchOffline()
+        try await MatchSync.confirm(match, me: world.me, backend: world.backend)
+        await #expect(throws: OnlineError.noAccount) {
+            try await Outbox.flush(backend: InMemoryBackend(userID: nil), context: world.context)
+        }
+        #expect(try waiting(world).count == 1)
+    }
+
+    @Test func unknownErrorKeepsTheQueue() async throws {
+        let (world, match) = try await theirMatchOffline()
+        try await MatchSync.confirm(match, me: world.me, backend: world.backend)
+        world.backend.isOffline = false
+        world.backend.failure = URLError(.badServerResponse)
+        await #expect(throws: URLError.self) {
+            try await Outbox.flush(backend: world.backend, context: world.context)
+        }
+        #expect(try waiting(world).count == 1)
+
+        world.backend.failure = nil
+        try await Outbox.flush(backend: world.backend, context: world.context)
+        #expect(try waiting(world).isEmpty)
+        #expect(world.backend.responses.map(\.kind) == [.confirm])
+    }
+
+    /// Turning off SwiftData's own iCloud sync must not move the store (existing matches would be gone).
+    @Test func storeStaysInTheSamePlace() {
+        #expect(AppSchema.configuration.url == ModelConfiguration(schema: Schema(AppSchema.models)).url)
+        #expect(AppSchema.configuration.cloudKitContainerIdentifier == nil)
     }
 
     @Test func onlyNewestProfileIsKept() async throws {

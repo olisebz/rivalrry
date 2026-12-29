@@ -9,7 +9,7 @@ enum SampleData {
     static func container(filled: Bool = true) -> ModelContainer {
         let schema = Schema(AppSchema.models)
         let container = try! ModelContainer(
-            for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+            for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         if filled { insert(into: container.mainContext) }
         return container
     }

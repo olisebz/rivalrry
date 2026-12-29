@@ -31,7 +31,7 @@ struct FriendFormAndEditTests {
 
     @Test func ensureMeCreatesOnlyOnce() throws {
         let schema = Schema(AppSchema.models)
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let first = Player.ensureMe(in: context)
         let second = Player.ensureMe(in: context)

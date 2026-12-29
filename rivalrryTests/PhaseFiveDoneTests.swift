@@ -22,7 +22,7 @@ struct PhaseFiveDoneTests {
     /// Your device (you = "me", Max confirms everything) or Max's device (Max = "max").
     private func device(isMax: Bool = false, matches: [MatchRecord] = []) throws -> Device {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let you = Player(name: "Alex Morgan", isMe: !isMax, cloudUserID: "me", username: "alex")
         let max = Player(name: "Max Keller", isMe: isMax, cloudUserID: "max", username: "max_keller")

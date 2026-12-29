@@ -8,7 +8,7 @@ struct GroupFormTests {
 
     private func players() throws -> (ModelContext, me: Player, max: Player, tom: Player, archived: Player) {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let me = Player(name: "Alex Morgan", isMe: true)
         let max = Player(name: "Max Keller", cloudUserID: "max")

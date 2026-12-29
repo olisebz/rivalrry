@@ -57,6 +57,15 @@ enum OnlineError: Error, Equatable {
     case notAllowed
     /// No connection to the server. Queued actions are sent later (`Outbox`, plan.md §6.1 "Offline").
     case offline
+
+    /// The server refused the action for good, so sending it again won't help. Everything else (no
+    /// connection, signed out of iCloud) can work later.
+    var isRefusal: Bool {
+        switch self {
+        case .usernameTaken, .requestNotFound, .notAllowed: true
+        case .noAccount, .offline: false
+        }
+    }
 }
 
 /// Everything the app needs from the server. CloudKit (Public Database) will implement this
@@ -123,6 +132,8 @@ final class InMemoryBackend: OnlineBackend {
     private(set) var groups: [UUID: GroupRecord] = [:]
     /// Simulates a lost connection: every call throws `.offline`.
     var isOffline = false
+    /// Simulates any other failure: every call throws this error (tests).
+    var failure: (any Error)?
     /// Users that accept your requests right away (debug test users).
     private let autoAccepting: Set<String>
     /// How users answer your matches right away (debug test users): kind and reason.
@@ -336,6 +347,7 @@ final class InMemoryBackend: OnlineBackend {
 
     private func checkConnection() throws {
         if isOffline { throw OnlineError.offline }
+        if let failure { throw failure }
     }
 
     /// An answer from another user, as if it came from their device (tests and previews).

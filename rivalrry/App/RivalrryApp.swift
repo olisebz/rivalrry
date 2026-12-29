@@ -7,7 +7,7 @@ struct RivalrryApp: App {
 
     init() {
         do {
-            container = try ModelContainer(for: Schema(AppSchema.models))
+            container = try ModelContainer(for: Schema(AppSchema.models), configurations: AppSchema.configuration)
         } catch {
             fatalError("Could not open the database: \(error)")
         }
@@ -30,4 +30,10 @@ enum AppSchema {
         Player.self, CustomSport.self, Match.self, MatchParticipant.self,
         SetScore.self, PenaltyShot.self, FightDetail.self, PendingAction.self, PlayerGroup.self,
     ]
+
+    /// The store on this phone. With the iCloud entitlement SwiftData would sync it to CloudKit by itself;
+    /// the app does its own sync (`OnlineBackend`), so that is turned off.
+    static var configuration: ModelConfiguration {
+        ModelConfiguration(schema: Schema(models), cloudKitDatabase: .none)
+    }
 }

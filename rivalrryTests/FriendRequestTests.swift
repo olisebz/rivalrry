@@ -12,7 +12,7 @@ struct FriendRequestTests {
     private func setUp(requests: [FriendRequest] = [], autoAccepting: Set<String> = [])
         throws -> (OnlineFriends, InMemoryBackend, Player, ModelContext) {
         let container = try ModelContainer(for: Schema(AppSchema.models),
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let me = Player(name: "Alex Morgan", isMe: true, cloudUserID: "me", username: "alex")
         context.insert(me)

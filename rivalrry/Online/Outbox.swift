@@ -52,8 +52,9 @@ enum Outbox {
         enqueue(action, context: context)
     }
 
-    /// Sends everything that's waiting, oldest first. Stops at the first `.offline`; an action the server
-    /// refuses (e.g. the match was deleted meanwhile) is dropped so it doesn't block the rest.
+    /// Sends everything that's waiting, oldest first. An action the server refuses (`OnlineError.isRefusal`,
+    /// e.g. the match was deleted meanwhile) is dropped so it doesn't block the rest. Any other error
+    /// stops here and keeps the queue, so no answer gets lost.
     static func flush(backend: any OnlineBackend, context: ModelContext) async throws {
         for pending in try waiting(in: context) {
             guard let action = pending.action else {
@@ -62,9 +63,7 @@ enum Outbox {
             }
             do {
                 try await perform(action, backend: backend)
-            } catch OnlineError.offline {
-                throw OnlineError.offline
-            } catch {
+            } catch let error as OnlineError where error.isRefusal {
                 // Not sendable anymore: drop it.
             }
             context.delete(pending)
