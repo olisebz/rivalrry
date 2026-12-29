@@ -13,6 +13,8 @@ final class FakeCloudDatabase: CloudDatabase {
         }
         var stored: [String: Stored] = [:]
         var lastTag = 0
+        /// Records queries don't find yet, like shortly after saving.
+        var notInQueries: Set<String> = []
     }
 
     let server: Server
@@ -44,7 +46,8 @@ final class FakeCloudDatabase: CloudDatabase {
         let predicate = query.predicate
         predicate.allowEvaluation()
         let found = server.stored.values.filter { stored in
-            guard stored.record.recordType == query.recordType else { return false }
+            guard stored.record.recordType == query.recordType,
+                  !server.notInQueries.contains(stored.record.recordID.recordName) else { return false }
             let fields = Dictionary(uniqueKeysWithValues: stored.record.allKeys().map { ($0, stored.record[$0] as Any) })
             return predicate.evaluate(with: fields)
         }

@@ -3,8 +3,8 @@ import Foundation
 
 /// The real server: CloudKit's Public Database (Phase 3b, schema in `cloudkit/schema.ckdb`).
 ///
-/// Built step by step: profile, username and search so far. It becomes an `OnlineBackend` once friend
-/// requests, matches and groups are there; until then the app uses `InMemoryBackend`.
+/// Built step by step: profiles, usernames, friend requests and account links so far. It becomes an
+/// `OnlineBackend` once matches and groups are there; until then the app uses `InMemoryBackend`.
 ///
 /// Every signed-in user can create records, with any content. So a record only counts if the user it
 /// names is the one who created it.
@@ -12,10 +12,17 @@ final class CloudKitBackend {
     /// Most results a search shows.
     static let searchLimit = 50
 
-    private let database: any CloudDatabase
+    /// How long a record you saved may be missing from queries.
+    static let queryDelay: TimeInterval = 15 * 60
 
-    init(database: any CloudDatabase) {
+    private let database: any CloudDatabase
+    private let now: () -> Date
+    /// Names of the records you saved lately, by type, see `records(_:where:is:)`.
+    private var recentlySaved: [String: [String: Date]] = [:]
+
+    init(database: any CloudDatabase, now: @escaping () -> Date = Date.init) {
         self.database = database
+        self.now = now
     }
 
     func currentUserID() async throws -> String {
@@ -39,13 +46,7 @@ final class CloudKitBackend {
             else { throw OnlineError.notAllowed }
             try await claim(profile.username, for: profile.userID)
 
-            let oldUsername: String?
-            do {
-                oldUsername = try await write(profile)
-            } catch let error as CKError where error.code == .serverRecordChanged {
-                // Your other device saved at the same moment: once more on top of that.
-                oldUsername = try await write(profile)
-            }
+            let oldUsername = try await retryingConflict { try await write(profile) }
             if oldUsername != profile.username {
                 // Not worth failing for: the profile is saved, and the next change tries again.
                 try? await releaseUsernames(of: profile.userID, except: profile.username)
@@ -56,6 +57,14 @@ final class CloudKitBackend {
     func fetchProfile(userID: String) async throws -> OnlineProfile? {
         try await OnlineError.translating {
             try await profiles(from: database.records(named: [Self.profileName(userID)])).first
+        }
+    }
+
+    /// Several profiles at once, e.g. all friends; missing ones are left out.
+    func fetchProfiles(userIDs: [String]) async throws -> [OnlineProfile] {
+        guard !userIDs.isEmpty else { return [] }
+        return try await OnlineError.translating {
+            try await profiles(from: database.records(named: userIDs.map(Self.profileName)))
         }
     }
 
@@ -76,6 +85,124 @@ final class CloudKitBackend {
             return try await profiles(from: database.records(matching: query, limit: Self.searchLimit))
                 .filter { $0.userID != me }
                 .sorted { $0.username < $1.username }
+        }
+    }
+
+    // MARK: - Friend requests
+
+    /// The request belongs to the sender, the answer is a record of the recipient.
+    func friendRequests() async throws -> [FriendRequest] {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let records = try await records("FriendRequest", where: "fromUserID", is: me)
+                + records("FriendRequest", where: "toUserID", is: me)
+            var requests = Dictionary(records.compactMap(Self.request).map { ($0.id, $0) }) { first, _ in first }
+            for answer in try await database.records(named: requests.keys.map(Self.answerName)) {
+                guard let (id, accepted) = Self.answer(from: answer), let request = requests[id],
+                      answer.creatorUserID == request.toUserID else { continue }
+                requests[id]?.status = accepted ? .accepted : .declined
+            }
+            return requests.values.sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
+    func sendFriendRequest(to userID: String) async throws -> FriendRequest {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            guard userID != me else { throw OnlineError.notAllowed }
+            let request = FriendRequest(fromUserID: me, toUserID: userID, createdAt: now())
+            let record = CKRecord(recordType: "FriendRequest", recordID: .init(recordName: Self.requestName(request.id)))
+            record["fromUserID"] = me
+            record["toUserID"] = userID
+            record["createdAt"] = request.createdAt
+            try await save(record)
+            return request
+        }
+    }
+
+    /// Only the recipient can answer, and only once.
+    func respond(to requestID: UUID, accept: Bool) async throws {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let found = try await database.records(named: [Self.requestName(requestID)])
+            guard let request = found.compactMap(Self.request).first, request.toUserID == me else {
+                throw OnlineError.requestNotFound
+            }
+            let record = CKRecord(recordType: "FriendAnswer", recordID: .init(recordName: Self.answerName(requestID)))
+            record["requestID"] = requestID.uuidString
+            record["fromUserID"] = request.fromUserID
+            record["toUserID"] = me
+            record["accepted"] = accept ? 1 : 0
+            do {
+                try await save(record)
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                // Already answered, maybe on your other device.
+                throw OnlineError.requestNotFound
+            }
+        }
+    }
+
+    // MARK: - Account links
+
+    func fetchLinks() async throws -> [LinkRecord] {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let records = try await records("AccountLink", where: "userID", is: me)
+                + records("AccountLink", where: "friendUserID", is: me)
+            return records.compactMap(Self.link).sorted { $0.linkedAt < $1.linkedAt }
+        }
+    }
+
+    func saveLink(_ link: LinkRecord) async throws {
+        try await OnlineError.translating {
+            guard link.userID == (try await database.currentUserID()), link.friendUserID != link.userID else {
+                throw OnlineError.notAllowed
+            }
+            let name = Self.linkName(link.userID, link.friendUserID)
+            try await retryingConflict {
+                let record = try await database.records(named: [name]).first?.record
+                    ?? CKRecord(recordType: "AccountLink", recordID: .init(recordName: name))
+                record["userID"] = link.userID
+                record["friendUserID"] = link.friendUserID
+                record["localMatchCount"] = link.localMatchCount
+                record["importerUserID"] = link.importerUserID
+                record["linkedAt"] = link.linkedAt
+                try await save(record)
+            }
+        }
+    }
+
+    // MARK: - Reading and saving
+
+    /// All records with this value in `field`. A record can be missing from queries for a moment after it
+    /// was saved, so the ones you saved lately are also fetched by name, which is always up to date.
+    private func records(_ type: String, where field: String, is value: String) async throws -> [CloudRecord] {
+        let query = CKQuery(recordType: type, predicate: NSPredicate(format: "%K == %@", field, value))
+        var found = Dictionary(try await database.records(matching: query, limit: nil).map { ($0.name, $0) }) { first, _ in first }
+
+        let oldest = now().addingTimeInterval(-Self.queryDelay)
+        let recent = (recentlySaved[type] ?? [:]).filter { $0.value > oldest }
+        recentlySaved[type] = recent
+        if !recent.isEmpty {
+            for record in try await database.records(named: Array(recent.keys))
+            where record.record[field] as? String == value {
+                found[record.name] = record
+            }
+        }
+        return Array(found.values)
+    }
+
+    private func save(_ record: CKRecord) async throws {
+        try await database.save(record)
+        recentlySaved[record.recordType, default: [:]][record.recordID.recordName] = now()
+    }
+
+    /// If your other device saved the same record at the same moment: once more on top of that.
+    private func retryingConflict<T>(_ write: () async throws -> T) async throws -> T {
+        do {
+            return try await write()
+        } catch let error as CKError where error.code == .serverRecordChanged {
+            return try await write()
         }
     }
 
@@ -119,6 +246,38 @@ final class CloudKitBackend {
 
     private static func profileName(_ userID: String) -> String { "profile-\(userID)" }
     private static func usernameName(_ username: String) -> String { "username-\(username)" }
+
+    private static func requestName(_ id: UUID) -> String { "request-\(id.uuidString)" }
+    private static func answerName(_ id: UUID) -> String { "answer-\(id.uuidString)" }
+    private static func linkName(_ userID: String, _ friendUserID: String) -> String { "link-\(userID)-\(friendUserID)" }
+
+    /// A genuine request: created by its sender.
+    private static func request(from cloud: CloudRecord) -> FriendRequest? {
+        guard let from = cloud.record["fromUserID"] as? String, from == cloud.creatorUserID,
+              let to = cloud.record["toUserID"] as? String, to != from,
+              let createdAt = cloud.record["createdAt"] as? Date,
+              cloud.name.hasPrefix("request-"), let id = UUID(uuidString: String(cloud.name.dropFirst("request-".count)))
+        else { return nil }
+        return FriendRequest(id: id, fromUserID: from, toUserID: to, createdAt: createdAt)
+    }
+
+    /// The caller checks that the recipient created it.
+    private static func answer(from cloud: CloudRecord) -> (requestID: UUID, accepted: Bool)? {
+        guard cloud.name.hasPrefix("answer-"), let id = UUID(uuidString: String(cloud.name.dropFirst("answer-".count))),
+              let accepted = cloud.record["accepted"] as? Int else { return nil }
+        return (id, accepted == 1)
+    }
+
+    /// A genuine link: created by the user who linked.
+    private static func link(from cloud: CloudRecord) -> LinkRecord? {
+        guard let userID = cloud.record["userID"] as? String, userID == cloud.creatorUserID,
+              let friendUserID = cloud.record["friendUserID"] as? String,
+              cloud.name == linkName(userID, friendUserID),
+              let count = cloud.record["localMatchCount"] as? Int,
+              let linkedAt = cloud.record["linkedAt"] as? Date else { return nil }
+        return LinkRecord(userID: userID, friendUserID: friendUserID, localMatchCount: count,
+                          importerUserID: cloud.record["importerUserID"] as? String, linkedAt: linkedAt)
+    }
 
     /// Creates or updates your profile record and returns the username it had before.
     private func write(_ profile: OnlineProfile) async throws -> String? {

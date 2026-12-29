@@ -82,9 +82,7 @@ final class OnlineFriends {
 
         let needed = Set(requests.filter { $0.status != .declined }.flatMap { [$0.fromUserID, $0.toUserID] })
             .subtracting([myUserID])
-        for userID in needed {
-            if let profile = try await backend.fetchProfile(userID: userID) { profiles[userID] = profile }
-        }
+        for profile in try await backend.fetchProfiles(userIDs: Array(needed)) { profiles[profile.userID] = profile }
         for userID in Self.friendUserIDs(me: myUserID, requests: requests) {
             if let profile = profiles[userID] { Self.upsertPlayer(profile, in: context) }
         }

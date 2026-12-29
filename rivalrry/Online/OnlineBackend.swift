@@ -79,6 +79,8 @@ protocol OnlineBackend: AnyObject {
     func saveProfile(_ profile: OnlineProfile) async throws
     func fetchProfile(userID: String) async throws -> OnlineProfile?
     func fetchProfile(username: String) async throws -> OnlineProfile?
+    /// Several profiles at once, in any order; users without a profile are left out.
+    func fetchProfiles(userIDs: [String]) async throws -> [OnlineProfile]
     /// Profiles whose username starts with `prefix`, without your own.
     func searchProfiles(prefix: String) async throws -> [OnlineProfile]
 
@@ -183,6 +185,11 @@ final class InMemoryBackend: OnlineBackend {
     func fetchProfile(username: String) async throws -> OnlineProfile? {
         try checkConnection()
         return profiles.values.first { $0.username == username }
+    }
+
+    func fetchProfiles(userIDs: [String]) async throws -> [OnlineProfile] {
+        try checkConnection()
+        return userIDs.compactMap { profiles[$0] }
     }
 
     func searchProfiles(prefix: String) async throws -> [OnlineProfile] {
