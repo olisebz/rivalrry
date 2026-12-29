@@ -68,8 +68,8 @@ enum OnlineError: Error, Equatable {
     }
 }
 
-/// Everything the app needs from the server. CloudKit (Public Database) will implement this
-/// once the paid developer account is active; until then `InMemoryBackend` stands in.
+/// Everything the app needs from the server. `CloudKitBackend` is the real one (Public
+/// Database); `InMemoryBackend` stands in for tests and previews, and in the app until step 7 of Phase 3b.
 protocol OnlineBackend: AnyObject {
     /// The iCloud user of this device.
     func currentUserID() async throws -> String
@@ -110,8 +110,9 @@ protocol OnlineBackend: AnyObject {
     /// Creates or replaces your link to a friend.
     func saveLink(_ link: LinkRecord) async throws
 
-    /// Groups you are a member of.
-    func fetchGroups() async throws -> [GroupRecord]
+    /// Groups you are a member of. `knownIDs` = the groups on your phone: the server looks them up directly,
+    /// because a new group can be missing from searches for a moment and would be deleted here.
+    func fetchGroups(knownIDs: [UUID]) async throws -> [GroupRecord]
     /// Creates a group (you must be a member), or changes name and symbol of a group you are in.
     /// Members only change through `addGroupMembers` / `removeGroupMember`. Throws `.notAllowed` otherwise.
     func saveGroup(_ group: GroupRecord) async throws
@@ -311,7 +312,7 @@ final class InMemoryBackend: OnlineBackend {
         links.append(link)
     }
 
-    func fetchGroups() async throws -> [GroupRecord] {
+    func fetchGroups(knownIDs: [UUID]) async throws -> [GroupRecord] {
         try checkConnection()
         let me = try await currentUserID()
         return groups.values.filter { $0.memberUserIDs.contains(me) }.sorted { $0.createdAt < $1.createdAt }

@@ -3,11 +3,10 @@ import Foundation
 
 /// The real server: CloudKit's Public Database (Phase 3b, schema in `cloudkit/schema.ckdb`).
 ///
-/// Built step by step: everything but groups so far. It becomes an `OnlineBackend` once they are there; until then the app uses `InMemoryBackend`.
-///
 /// Every signed-in user can create records, with any content. So a record only counts if the user it
-/// names is the one who created it.
-final class CloudKitBackend {
+/// names is the one who created it. The exception are groups: any member may change them, so every signed-in
+/// user can write them and the app checks the membership (agreed with the user).
+final class CloudKitBackend: OnlineBackend {
     /// Most results a search shows.
     static let searchLimit = 50
 
@@ -230,9 +229,7 @@ final class CloudKitBackend {
             let name = Self.matchName(id)
             guard let existing = try await database.records(named: [name]).first else { return }
             guard existing.creatorUserID == me else { throw OnlineError.notAllowed }
-            try await database.deleteRecord(named: name)
-            recentlySaved["Match"]?[name] = nil
-            recentlyDeleted[name] = now()
+            try await delete(name, type: "Match")
         }
     }
 
@@ -282,6 +279,78 @@ final class CloudKitBackend {
         }
     }
 
+    // MARK: - Groups
+
+    func fetchGroups(knownIDs: [UUID]) async throws -> [GroupRecord] {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let isMember = { (record: CKRecord) in (record["memberUserIDs"] as? [String])?.contains(me) == true }
+            var found = Dictionary(
+                try await records("PlayerGroup", matching: NSPredicate(format: "memberUserIDs CONTAINS %@", me),
+                                  matches: isMember).map { ($0.name, $0) }) { first, _ in first }
+            for record in try await database.records(named: knownIDs.map(Self.groupName)) {
+                found[record.name] = isMember(record.record) ? record : nil
+            }
+            return found.values.compactMap(Self.group).sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
+    func saveGroup(_ group: GroupRecord) async throws {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let name = Self.groupName(group.id)
+            try await retryingConflict {
+                let record: CKRecord
+                if let existing = try await database.records(named: [name]).first {
+                    guard Self.group(from: existing)?.memberUserIDs.contains(me) == true else { throw OnlineError.notAllowed }
+                    record = existing.record
+                } else {
+                    guard group.memberUserIDs.contains(me) else { throw OnlineError.notAllowed }
+                    record = CKRecord(recordType: "PlayerGroup", recordID: .init(recordName: name))
+                    record["memberUserIDs"] = group.memberUserIDs
+                    record["createdByUserID"] = me
+                    record["createdAt"] = group.createdAt
+                }
+                record["name"] = group.name
+                record["symbolName"] = group.symbolName
+                try await save(record)
+            }
+        }
+    }
+
+    func addGroupMembers(groupID: UUID, userIDs: [String]) async throws {
+        try await changeMembers(of: groupID) { members in
+            for userID in userIDs where !members.contains(userID) { members.append(userID) }
+        }
+    }
+
+    func removeGroupMember(groupID: UUID, userID: String) async throws {
+        try await changeMembers(of: groupID) { members in members.removeAll { $0 == userID } }
+    }
+
+    /// Changes the current member list on the server, so changes by several members at once all count.
+    private func changeMembers(of groupID: UUID, _ change: (inout [String]) -> Void) async throws {
+        try await OnlineError.translating {
+            let me = try await database.currentUserID()
+            let name = Self.groupName(groupID)
+            try await retryingConflict {
+                guard let existing = try await database.records(named: [name]).first,
+                      let before = Self.group(from: existing)?.memberUserIDs, before.contains(me) else {
+                    throw OnlineError.notAllowed
+                }
+                var members = before
+                change(&members)
+                guard members != before else { return }
+                if members.isEmpty {
+                    try await delete(name, type: "PlayerGroup")
+                } else {
+                    existing.record["memberUserIDs"] = members
+                    try await save(existing.record)
+                }
+            }
+        }
+    }
+
     // MARK: - Reading and saving
 
     /// Queries accept only a limited number of values after `IN`.
@@ -295,7 +364,7 @@ final class CloudKitBackend {
     }
 
     /// All records the server finds with `predicate`. Queries lag behind for a moment, so the records you saved
-    /// lately are also fetched by name (always up to date) if they match, and deleted ones are left out.
+    /// lately are also fetched by name (always up to date), and deleted ones are left out.
     private func records(_ type: String, matching predicate: NSPredicate,
                          matches: (CKRecord) -> Bool) async throws -> [CloudRecord] {
         let query = CKQuery(recordType: type, predicate: predicate)
@@ -305,6 +374,7 @@ final class CloudKitBackend {
         let recent = (recentlySaved[type] ?? [:]).filter { $0.value > oldest }
         recentlySaved[type] = recent
         if !recent.isEmpty {
+            for name in recent.keys { found[name] = nil }
             for record in try await database.records(named: Array(recent.keys)) where matches(record.record) {
                 found[record.name] = record
             }
@@ -320,13 +390,23 @@ final class CloudKitBackend {
         recentlyDeleted[record.recordID.recordName] = nil
     }
 
-    /// If your other device saved the same record at the same moment: once more on top of that.
+    private func delete(_ name: String, type: String) async throws {
+        try await database.deleteRecord(named: name)
+        recentlySaved[type]?[name] = nil
+        recentlyDeleted[name] = now()
+    }
+
+    /// If your other device or another group member saved the same record at the same moment: again on top of
+    /// that, up to three times.
     private func retryingConflict<T>(_ write: () async throws -> T) async throws -> T {
-        do {
-            return try await write()
-        } catch let error as CKError where error.code == .serverRecordChanged {
-            return try await write()
+        for _ in 0..<2 {
+            do {
+                return try await write()
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                continue
+            }
         }
+        return try await write()
     }
 
     // MARK: - Usernames
@@ -400,6 +480,18 @@ final class CloudKitBackend {
               let linkedAt = cloud.record["linkedAt"] as? Date else { return nil }
         return LinkRecord(userID: userID, friendUserID: friendUserID, localMatchCount: count,
                           importerUserID: cloud.record["importerUserID"] as? String, linkedAt: linkedAt)
+    }
+
+    private static func groupName(_ id: UUID) -> String { "group-\(id.uuidString)" }
+
+    private static func group(from cloud: CloudRecord) -> GroupRecord? {
+        let record = cloud.record
+        guard cloud.name.hasPrefix("group-"), let id = UUID(uuidString: String(cloud.name.dropFirst("group-".count))),
+              let name = record["name"] as? String, let symbolName = record["symbolName"] as? String,
+              let members = record["memberUserIDs"] as? [String],
+              let creator = cloud.creatorUserID, let createdAt = record["createdAt"] as? Date else { return nil }
+        return GroupRecord(id: id, name: name, symbolName: symbolName, memberUserIDs: members,
+                           createdByUserID: creator, createdAt: createdAt)
     }
 
     private static func matchName(_ id: UUID) -> String { "match-\(id.uuidString)" }

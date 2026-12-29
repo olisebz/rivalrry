@@ -66,7 +66,8 @@ final class FakeCloudDatabase: CloudDatabase {
         let name = record.recordID.recordName
         let existing = server.stored[name]
         guard existing?.tag == record["fakeTag"] as? Int else { throw CKError(.serverRecordChanged) }
-        guard existing == nil || existing?.creator == userID else { throw CKError(.permissionFailure) }
+        // Groups can be written by everyone (cloudkit/schema.ckdb).
+        guard existing == nil || existing?.creator == userID || record.recordType == "PlayerGroup" else { throw CKError(.permissionFailure) }
         let copy = record.copy() as! CKRecord
         // The server keeps its own copy of a file.
         if let url = (record["photo"] as? CKAsset)?.fileURL, url.lastPathComponent.hasPrefix("photo-") {
@@ -84,7 +85,7 @@ final class FakeCloudDatabase: CloudDatabase {
     func deleteRecord(named name: String) async throws {
         if let failure { throw failure }
         guard let existing = server.stored[name] else { return }
-        guard existing.creator == userID else { throw CKError(.permissionFailure) }
+        guard existing.creator == userID || existing.record.recordType == "PlayerGroup" else { throw CKError(.permissionFailure) }
         server.stored[name] = nil
         // References with "delete self" go with it.
         let owned = server.stored.filter { _, stored in

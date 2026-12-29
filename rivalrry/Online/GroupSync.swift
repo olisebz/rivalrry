@@ -103,7 +103,7 @@ enum GroupSync {
         }
 
         // 3. Download the groups you are in.
-        let records = try await backend.fetchGroups()
+        let records = try await backend.fetchGroups(knownIDs: local.filter(\.isOnline).map(\.id))
         var playersByUserID: [String: Player] = [:]
         for player in try context.fetch(FetchDescriptor<Player>()) {
             guard let userID = player.cloudUserID else { continue }
