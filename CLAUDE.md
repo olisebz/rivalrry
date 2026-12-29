@@ -44,11 +44,15 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
 - Phase 1, 2, 3, 4 and 5 are done. 394 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
   `PhaseFourDoneTests` / `PhaseFiveDoneTests` check the "Done when" criteria; Phase 4's and 5's were agreed
   with the user, see below). The App Store release moved to the end of Phase 3b.
-- No paid Apple Developer account yet (the user is getting one). All online features run behind the
+- The paid Apple Developer account is active (team `AQPX39ZW7R`), Phase 3b has started. All online features run behind the
   `OnlineBackend` protocol (`Online/OnlineBackend.swift`) on `InMemoryBackend`; there is no CloudKit yet.
   Everything that needs the account (signing, `CloudKitBackend`, push notifications incl. "Remind", S9
-  "Notifications", Universal Links, "Delete Account", TestFlight) is **Phase 3b** in plan.md §8. It
-  starts only when the user says the account is active.
+  "Notifications", Universal Links, "Delete Account", TestFlight) is **Phase 3b** in plan.md §8.
+- Phase 3b IDs: app `online.zenger.Rivalrry`, widget `online.zenger.Rivalrry.RivalWidget`, tests
+  `online.zenger.RivalrryTests`, App Group `group.online.zenger.Rivalrry`. Entitlements apply to all SDKs.
+  iCloud container `iCloud.online.zenger.Rivalrry`. Signed device build works (the user's iPhone is
+  registered). The App ID has iCloud, Push and Associated Domains; the entitlements file doesn't yet.
+  Phase 3b done steps: 1 signing, new bundle IDs, App Group.
 - Simulator check of Phases 2–4 done (iPhone 18 Pro, light + dark) and its fixes made; not fixed (minor, left
   for later): "No user found." flashes in S4 search, S6 divider inset,
   S8 has no sport label with a single sport, symbol picker VoiceOver labels are raw symbol names.
@@ -58,7 +62,7 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   hidden from VoiceOver, global AccentColor set for the app target (design.md §11). Kept on purpose: S9
   "Sports" toggles stay grey ("green is rare"); the Add Match date picker uses the device format (setting
   en_US on the picker alone made it flip format on first render).
-- Next: no phase planned except Phase 3b (waits for the paid account). Ask the user what comes next.
+- Next: Phase 3b (plan.md §8), step by step.
 
 ## Phase 5: plan ("Extras", plan.md §8; agreed with the user, keep these decisions)
 - Scope: photos & locations, badges, CSV export, widget. The App Store release (icon, screenshots, privacy
@@ -80,12 +84,10 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   included with status; `rankingOnly` and `duplicate` left out.
 - Widget (changed with the user in step 5): NO store move. The app writes a small `RivalSnapshot` (JSON in the
   App Group, `Shared/RivalSnapshot.swift`, Foundation only) whenever it changes; the widget only reads it.
-  App Group `group.com.oliverzengerpersonalteam.rivalrry`, entitlements only for simulator builds
-  (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), because personal teams can't sign App Groups; device
-  builds simply have no container (nothing written). Phase 3b: entitlements for all SDKs + new group ID.
+  App Group `group.online.zenger.Rivalrry` (entitlements for all SDKs since Phase 3b).
   Small: biggest rival (most matches, like S9), initials + record "12 – 8". Medium: plus last match and the
   sport played most against them. Tap opens S2 of that friend.
-  Built: target `RivalWidgetExtension` (folder `RivalWidget/`, iOS 17, iPhone only, simulator-only
+  Built: target `RivalWidgetExtension` (folder `RivalWidget/`, iOS 17, iPhone only,
   entitlements `RivalWidget/RivalWidget.entitlements`), `Shared/` (top level) is in both targets
   (`RivalSnapshot`, `RivalSnapshotStore`, `FriendLink` = `rivalrry://friend/<id>`). RootView: `TabView`
   with selection, `onOpenURL` opens the Rivals tab, RivalsView (`openFriendID`, `NavigationPath`) pushes S2.

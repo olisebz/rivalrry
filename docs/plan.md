@@ -587,7 +587,7 @@ Every phase ends with an app you can actually use.
 ### Phase 3b – Apple Developer Account
 
 > Starts as soon as the paid Apple Developer Program account is active. Independent of Phases 4 and 5.
-- [ ] Switch signing to the paid team (new bundle ID, development team for app and test target)
+- [x] Switch signing to the paid team (new bundle ID, development team for app and test target)
 - [ ] iCloud capability + CloudKit container; `CloudKitBackend` implementing `OnlineBackend` (Public Database: profiles, friend requests, matches, `MatchResponse`; only the creator can change a record)
 - [ ] Replace the in-memory backend in the app (test users only in debug builds); test with two real devices
 - [ ] Push notifications: CloudKit subscriptions + APNs (new matches with me, answers to my matches and changes, deletion requests, friend requests, `"Remind"`), permission prompt

@@ -42,10 +42,10 @@ nonisolated struct RivalSnapshot: Codable, Equatable, Sendable {
     var leader: Int { wins > losses ? 1 : wins < losses ? -1 : 0 }
 }
 
-/// Reads and writes the snapshot in the App Group container. Without the App Group (device builds
-/// before Phase 3b) there is no container: writing does nothing, reading returns `nil`.
+/// Reads and writes the snapshot in the App Group container. Without the App Group there is
+/// no container: writing does nothing, reading returns `nil`.
 nonisolated enum RivalSnapshotStore {
-    static let appGroup = "group.com.oliverzengerpersonalteam.rivalrry"
+    static let appGroup = "group.online.zenger.Rivalrry"
     static let fileName = "rival-snapshot.json"
 
     static var defaultURL: URL? {
