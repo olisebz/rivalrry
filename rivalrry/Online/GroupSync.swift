@@ -80,13 +80,13 @@ enum GroupSync {
     static func sync(me: Player, context: ModelContext, backend: any OnlineBackend) async throws {
         guard let myUserID = me.cloudUserID else { return }
         try await Outbox.flush(backend: backend, context: context)
-        let local = try context.fetch(FetchDescriptor<PlayerGroup>())
 
-        for group in local {
+        for group in try context.fetch(FetchDescriptor<PlayerGroup>()) where group.isAlive {
             if !group.isOnline {
                 // 1. Made before you had a username: goes online now.
                 let record = record(of: group, creator: myUserID)
                 try await backend.saveGroup(record)
+                guard group.isAlive else { continue }
                 group.isOnline = true
                 group.memberUserIDs = record.memberUserIDs
             } else {
@@ -95,7 +95,7 @@ enum GroupSync {
                 guard !newUserIDs.isEmpty else { continue }
                 do {
                     try await backend.addGroupMembers(groupID: group.id, userIDs: newUserIDs)
-                    group.memberUserIDs += newUserIDs
+                    if group.isAlive { group.memberUserIDs += newUserIDs }
                 } catch OnlineError.notAllowed {
                     // You were removed meanwhile; step 4 deletes the group.
                 }
@@ -103,7 +103,11 @@ enum GroupSync {
         }
 
         // 3. Download the groups you are in.
-        let records = try await backend.fetchGroups(knownIDs: local.filter(\.isOnline).map(\.id))
+        let knownIDs = try context.fetch(FetchDescriptor<PlayerGroup>()).filter(\.isOnline).map(\.id)
+        let records = try await backend.fetchGroups(knownIDs: knownIDs)
+        // From here on nothing waits, so nothing changes in between.
+        guard me.isAlive else { return }
+        let local = try context.fetch(FetchDescriptor<PlayerGroup>())
         var playersByUserID: [String: Player] = [:]
         for player in try context.fetch(FetchDescriptor<Player>()) {
             guard let userID = player.cloudUserID else { continue }
@@ -127,9 +131,9 @@ enum GroupSync {
             group.members = record.memberUserIDs.compactMap { playersByUserID[$0] } + localFriends
         }
 
-        // 4. Groups you left or were removed from disappear here.
+        // 4. Groups you left or were removed from disappear here (not ones you just made).
         let onlineIDs = Set(records.map(\.id))
-        for group in local where group.isOnline && !onlineIDs.contains(group.id) {
+        for group in local where knownIDs.contains(group.id) && !onlineIDs.contains(group.id) {
             context.delete(group)
         }
     }

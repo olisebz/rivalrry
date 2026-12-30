@@ -85,11 +85,13 @@ struct ProfileAndSettingsTests {
         f.add(.badminton, wins: 2, losses: 1, vs: f.max)
         f.add(.penaltyShootout, .win, vs: [f.tom])
         f.add(.boxing, .win, vs: [f.tom])
+        f.context.insert(PlayerGroup(name: "Padel", members: [f.max]))
         try f.context.save()
 
         try Rivalry.resetAllData(in: f.context)
         #expect(try f.context.fetchCount(FetchDescriptor<Match>()) == 0)
         #expect(try f.context.fetchCount(FetchDescriptor<Player>()) == 0)
+        #expect(try f.context.fetchCount(FetchDescriptor<PlayerGroup>()) == 0)
         #expect(try f.context.fetchCount(FetchDescriptor<SetScore>()) == 0)
         #expect(try f.context.fetchCount(FetchDescriptor<PenaltyShot>()) == 0)
         #expect(try f.context.fetchCount(FetchDescriptor<FightDetail>()) == 0)

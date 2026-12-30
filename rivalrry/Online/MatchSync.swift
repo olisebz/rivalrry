@@ -136,6 +136,14 @@ enum MatchSync {
         try await Outbox.send(.deleteMatch(matchID), backend: backend, context: context)
     }
 
+    /// Deletes a match on this phone. Your own online matches are remembered, so the sync doesn't bring them back.
+    static func deleteHere(_ match: Match, context: ModelContext) {
+        if match.createdBy?.isMe == true, match.status != .local || match.isImported {
+            context.insert(DeletedMatch(matchID: match.id))
+        }
+        context.delete(match)
+    }
+
     // MARK: - Sync
 
     static func sync(me: Player, context: ModelContext, backend: any OnlineBackend) async throws {
@@ -144,20 +152,20 @@ enum MatchSync {
         //    you import, plan.md §6.3).
         try await Outbox.flush(backend: backend, context: context)
         try await AccountLinking.syncLinks(me: me, context: context, backend: backend)
-        let local = try context.fetch(FetchDescriptor<Match>())
 
         // 1. Upload your new and edited matches, changes and reminders.
-        try await upload(local, backend: backend)
+        try await upload(try context.fetch(FetchDescriptor<Match>()), backend: backend)
 
         // 2. Download all matches with you and their responses.
         let records = try await backend.fetchMatches()
         let responses = try await backend.fetchResponses(matchIDs: records.map(\.id))
-        var playersByUserID: [String: Player] = [:]
-        for player in try context.fetch(FetchDescriptor<Player>()) {
-            guard let userID = player.cloudUserID else { continue }
-            // Your own player wins over a stale friend entry with the same ID.
-            if playersByUserID[userID] == nil || player.isMe { playersByUserID[userID] = player }
-        }
+        // The download takes a while and you can change things meanwhile: read what's here only now. Until
+        // step 3 nothing waits, so nothing changes in between.
+        guard me.isAlive else { return }
+        let local = try context.fetch(FetchDescriptor<Match>())
+        let playersByUserID = try onlinePlayers(in: context)
+        let deletedHere = Set(try context.fetch(FetchDescriptor<DeletedMatch>()).map(\.matchID))
+        var deleteOnline: [UUID] = []
         var localByID = Dictionary(local.map { ($0.id, $0) }) { first, _ in first }
         var deletedIDs: Set<UUID> = []
 
@@ -167,9 +175,9 @@ enum MatchSync {
 
             // Everyone agreed to delete: gone for everyone; the creator removes it online.
             if deletion?.isApproved == true {
-                if isMine { try await backend.deleteMatch(id: record.id) }
+                if isMine { deleteOnline.append(record.id) }
                 if let match = localByID[record.id] {
-                    context.delete(match)
+                    deleteHere(match, context: context)
                     localByID[record.id] = nil
                 }
                 deletedIDs.insert(record.id)
@@ -192,18 +200,33 @@ enum MatchSync {
 
             if isMine {
                 // Your own match: the content here is the truth, only the answers come from outside.
-                guard let match = localByID[record.id], !match.needsUpload else { continue }
-                if effective.version != record.version {
-                    // Your change was confirmed: take it over and upload the merged record.
+                let match: Match
+                if let existing = localByID[record.id] {
+                    guard !existing.needsUpload else { continue }
+                    match = existing
+                    // Your change was confirmed, or this phone was set up from an older backup.
+                    if existing.version < effective.version {
+                        replaceContent(of: existing, with: effective, players: playersByUserID, context: context)
+                    }
+                } else {
+                    // Missing here: after reinstalling or on a new phone it comes back, unless you deleted it.
+                    guard !deletedHere.contains(record.id),
+                          effective.userIDs.allSatisfy({ playersByUserID[$0] != nil }) else { continue }
+                    match = Match(sportType: effective.sportType)
+                    match.id = record.id
+                    context.insert(match)
+                    localByID[record.id] = match
                     replaceContent(of: match, with: effective, players: playersByUserID, context: context)
-                    match.needsUpload = true
+                    match.remindedAt = record.remindedAt
                 }
+                // A confirmed change is merged online too.
+                if effective.version != record.version { match.needsUpload = true }
                 match.pendingChange = change
                 match.deletionRequest = deletion
                 apply(confirmation, to: match)
                 // A rejected import goes back to you only and keeps counting there (plan.md §6.3 point 5).
                 if record.isImported, confirmation.status == .rejected {
-                    try await backend.deleteMatch(id: record.id)
+                    deleteOnline.append(record.id)
                     match.status = .local
                     match.localOnly = .rejectedImport
                     deletedIDs.insert(record.id)
@@ -234,31 +257,46 @@ enum MatchSync {
             apply(confirmation, to: match)
         }
 
-        // 3. Merged changes go up right away.
-        try await upload(Array(localByID.values), backend: backend)
-
-        // 4. Matches others deleted disappear here too.
+        // 3. Matches others deleted disappear here too.
         let onlineIDs = Set(records.map(\.id))
         for match in local where !deletedIDs.contains(match.id) && match.status != .local && !match.rankingOnly
             && match.createdBy?.isMe != true && !onlineIDs.contains(match.id) {
             context.delete(match)
         }
 
+        // 4. Deleted matches and merged changes go up right away.
+        for id in deleteOnline { try await backend.deleteMatch(id: id) }
+        try await upload(try context.fetch(FetchDescriptor<Match>()), backend: backend)
+
         // 5. Confirmed matches between your friends without you, for Rankings.
-        try await syncFriendsMatches(me: me, players: playersByUserID, local: local, context: context, backend: backend)
+        try await syncFriendsMatches(me: me, context: context, backend: backend)
+    }
+
+    private static func onlinePlayers(in context: ModelContext) throws -> [String: Player] {
+        var players: [String: Player] = [:]
+        for player in try context.fetch(FetchDescriptor<Player>()) {
+            guard let userID = player.cloudUserID else { continue }
+            // Your own player wins over a stale friend entry with the same ID.
+            if players[userID] == nil || player.isMe { players[userID] = player }
+        }
+        return players
     }
 
     /// Downloads the confirmed matches among your online friends (Phase 4, Rankings). They are kept as
     /// `rankingOnly` matches; ones that were deleted or aren't confirmed (anymore) disappear.
-    private static func syncFriendsMatches(me: Player, players: [String: Player], local: [Match],
-                                           context: ModelContext, backend: any OnlineBackend) async throws {
-        let friendIDs = players.filter { !$0.value.isMe }.map(\.key).sorted()
+    private static func syncFriendsMatches(me: Player, context: ModelContext,
+                                           backend: any OnlineBackend) async throws {
+        let friendIDs = try onlinePlayers(in: context).filter { !$0.value.isMe }.map(\.key).sorted()
+        let records = friendIDs.isEmpty ? [] : try await backend.fetchMatches(among: friendIDs)
+        let responses = records.isEmpty ? [] : try await backend.fetchResponses(matchIDs: records.map(\.id))
+        // As above: read what's here after the download.
+        guard me.isAlive else { return }
+        let local = try context.fetch(FetchDescriptor<Match>())
+        let players = try onlinePlayers(in: context)
         var keep: Set<UUID> = []
-        if !friendIDs.isEmpty {
-            let records = try await backend.fetchMatches(among: friendIDs)
-            let responses = try await backend.fetchResponses(matchIDs: records.map(\.id))
+        if !records.isEmpty {
             var localByID = Dictionary(local.filter(\.rankingOnly).map { ($0.id, $0) }) { first, _ in first }
-            for record in records {
+            for record in records where record.userIDs.allSatisfy({ players[$0] != nil }) {
                 guard DeletionRequest(record: record, responses: responses)?.isApproved != true,
                       let confirmed = confirmedVersion(of: record, responses: responses) else { continue }
                 let match: Match
@@ -296,12 +334,23 @@ enum MatchSync {
     }
 
     private static func upload(_ matches: [Match], backend: any OnlineBackend) async throws {
-        for match in matches where match.needsUpload && match.createdBy?.isMe == true {
-            guard var record = record(from: match) else { continue }
-            record.proposedChange = match.pendingChange?.record
+        for match in matches where match.isAlive && match.needsUpload && match.createdBy?.isMe == true {
+            guard let record = uploadRecord(from: match) else { continue }
             try await backend.saveMatch(record)
-            match.needsUpload = false
+            guard match.isAlive else {
+                // You deleted it while it was uploading.
+                try await backend.deleteMatch(id: record.id)
+                continue
+            }
+            // Edited again meanwhile: the next sync uploads that.
+            if uploadRecord(from: match) == record { match.needsUpload = false }
         }
+    }
+
+    private static func uploadRecord(from match: Match) -> MatchRecord? {
+        var record = record(from: match)
+        record?.proposedChange = match.pendingChange?.record
+        return record
     }
 
     // MARK: - Converting
@@ -413,13 +462,21 @@ extension OnlineFriends {
     /// Friends first (new friends become players), then matches, so their matches can be matched to them,
     /// then groups.
     func syncAll(me: Player, context: ModelContext) async throws {
-        try await refresh(me: me, context: context)
-        try await MatchSync.sync(me: me, context: context, backend: backend)
-        try await GroupSync.sync(me: me, context: context, backend: backend)
+        try await oneAtATime {
+            try await self.load(me: me, context: context)
+            guard me.isAlive else { return }
+            try await MatchSync.sync(me: me, context: context, backend: self.backend)
+            guard me.isAlive else { return }
+            try await GroupSync.sync(me: me, context: context, backend: self.backend)
+        }
     }
 
     /// After saving, editing or answering a match.
     func syncMatches(me: Player, context: ModelContext) async throws {
-        try await MatchSync.sync(me: me, context: context, backend: backend)
+        try await oneAtATime {
+            try await self.checkAccount(of: me)
+            guard me.isAlive else { return }
+            try await MatchSync.sync(me: me, context: context, backend: self.backend)
+        }
     }
 }

@@ -56,7 +56,7 @@ enum Outbox {
     /// e.g. the match was deleted meanwhile) is dropped so it doesn't block the rest. Any other error
     /// stops here and keeps the queue, so no answer gets lost.
     static func flush(backend: any OnlineBackend, context: ModelContext) async throws {
-        for pending in try waiting(in: context) {
+        for pending in try waiting(in: context) where pending.isAlive {
             guard let action = pending.action else {
                 context.delete(pending)
                 continue
@@ -66,7 +66,7 @@ enum Outbox {
             } catch let error as OnlineError where error.isRefusal {
                 // Not sendable anymore: drop it.
             }
-            context.delete(pending)
+            if pending.isAlive { context.delete(pending) }
         }
     }
 

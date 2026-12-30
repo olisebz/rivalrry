@@ -57,19 +57,22 @@ enum OnlineError: Error, Equatable {
     case notAllowed
     /// No connection to the server. Queued actions are sent later (`Outbox`, plan.md §6.1 "Offline").
     case offline
+    /// This phone is signed in to another iCloud account than the one your data belongs to.
+    case otherAccount
 
     /// The server refused the action for good, so sending it again won't help. Everything else (no
     /// connection, signed out of iCloud) can work later.
     var isRefusal: Bool {
         switch self {
         case .usernameTaken, .requestNotFound, .notAllowed: true
-        case .noAccount, .offline: false
+        case .noAccount, .offline, .otherAccount: false
         }
     }
 }
 
 /// Everything the app needs from the server. `CloudKitBackend` is the real one (Public
-/// Database); `InMemoryBackend` stands in for tests and previews, and in the app until step 7 of Phase 3b.
+/// Database); `InMemoryBackend` stands in for tests, previews and debug builds in the
+/// simulator (`AppBackend`).
 protocol OnlineBackend: AnyObject {
     /// The iCloud user of this device.
     func currentUserID() async throws -> String
@@ -123,8 +126,7 @@ protocol OnlineBackend: AnyObject {
     func removeGroupMember(groupID: UUID, userID: String) async throws
 }
 
-/// Backend that keeps everything in memory. Used for tests and previews, and in the app
-/// until CloudKit is wired up.
+/// Backend that keeps everything in memory. Used for tests and previews, and with test users in the simulator.
 final class InMemoryBackend: OnlineBackend {
     private let userID: String?
     private(set) var profiles: [String: OnlineProfile] = [:]
@@ -411,20 +413,8 @@ extension InMemoryBackend {
     }
 }
 
-extension EnvironmentValues {
-    /// The backend for all online features (Phase 3).
-    @Entry var onlineBackend: any OnlineBackend = InMemoryBackend.shared
-}
-
 extension InMemoryBackend {
-    /// App-wide instance while there is no CloudKit.
-    #if DEBUG
-    static let shared = InMemoryBackend.withTestUsers()
-    #else
-    static let shared = InMemoryBackend()
-    #endif
-
-    /// Debug only: the sample players (design.md §9.4) as online users, so search, requests and match
+    /// Debug builds in the simulator only (`AppBackend`): the sample players (design.md §9.4) as online users, so search, requests and match
     /// status can be tried in the simulator. Max, Tom and Lukas accept requests right away; Jonas sends
     /// you one and has logged a Badminton match with you. Your matches and changes: Max confirms, Tom
     /// rejects, Lukas never answers. Deletion requests: Max approves, Tom declines.

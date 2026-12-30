@@ -77,7 +77,7 @@ enum CustomSports {
     /// "Delete Sport": deletes the sport and all its matches.
     static func delete(_ sport: CustomSport, in context: ModelContext) throws {
         let all = try context.fetch(FetchDescriptor<Match>())
-        for match in matches(of: sport, in: all) { context.delete(match) }
+        for match in matches(of: sport, in: all) { MatchSync.deleteHere(match, context: context) }
         context.delete(sport)
         try context.save()
     }

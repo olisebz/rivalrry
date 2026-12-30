@@ -132,7 +132,7 @@ struct MatchDetailView: View {
                 let context = context
                 Task { try? await MatchSync.deleteOnline(matchID: id, backend: backend, context: context) }
             }
-            context.delete(match)
+            MatchSync.deleteHere(match, context: context)
         }
     }
 

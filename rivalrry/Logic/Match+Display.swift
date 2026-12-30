@@ -175,7 +175,7 @@ extension Rivalry {
             let others = match.participants.filter {
                 $0.player?.id != friend.id && $0.player?.isMe == false
             }
-            if others.isEmpty { context.delete(match) }
+            if others.isEmpty { MatchSync.deleteHere(match, context: context) }
         }
         context.delete(friend)
     }

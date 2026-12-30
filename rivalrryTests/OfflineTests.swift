@@ -256,8 +256,8 @@ struct OfflineTests {
 
     /// Turning off SwiftData's own iCloud sync must not move the store (existing matches would be gone).
     @Test func storeStaysInTheSamePlace() {
-        #expect(AppSchema.configuration.url == ModelConfiguration(schema: Schema(AppSchema.models)).url)
-        #expect(AppSchema.configuration.cloudKitContainerIdentifier == nil)
+        #expect(AppSchema.configuration(testUsers: false).url == ModelConfiguration(schema: Schema(AppSchema.models)).url)
+        #expect(AppSchema.configuration(testUsers: false).cloudKitContainerIdentifier == nil)
     }
 
     @Test func onlyNewestProfileIsKept() async throws {

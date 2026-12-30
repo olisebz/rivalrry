@@ -89,8 +89,10 @@ enum AccountLinking {
     /// Reads the friends' links (did they import, or choose you?), then marks matches. Runs with every sync.
     static func syncLinks(me: Player, context: ModelContext, backend: any OnlineBackend) async throws {
         guard let myUserID = me.cloudUserID else { return }
+        let links = try await backend.fetchLinks()
+        guard me.isAlive else { return }
         let players = try context.fetch(FetchDescriptor<Player>())
-        for link in try await backend.fetchLinks() where link.friendUserID == myUserID {
+        for link in links where link.friendUserID == myUserID {
             guard let friend = players.first(where: { $0.cloudUserID == link.userID && !$0.isMe }) else { continue }
             if link.importerUserID == link.userID, friend.importsMatches != true {
                 friend.importsMatches = false

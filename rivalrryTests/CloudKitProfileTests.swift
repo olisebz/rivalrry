@@ -26,6 +26,8 @@ final class FakeCloudDatabase: CloudDatabase {
     var failure: (any Error)?
     /// Runs once right before the next save, to simulate another device being faster.
     var beforeSave: (() async throws -> Void)?
+    /// Runs once during the next search for this record type, to simulate something happening meanwhile.
+    var duringQuery: (type: String, action: () async throws -> Void)?
     private(set) var uploadedPhotos = 0
 
     init(_ server: Server, userID: String) {
@@ -45,6 +47,8 @@ final class FakeCloudDatabase: CloudDatabase {
 
     func records(matching query: CKQuery, limit: Int?) async throws -> [CloudRecord] {
         if let failure { throw failure }
+        // A real server takes a moment, so other tasks get their turn.
+        await Task.yield()
         // CKQuery locks its predicate, because normally only the server evaluates it.
         let predicate = query.predicate
         predicate.allowEvaluation()
@@ -54,7 +58,12 @@ final class FakeCloudDatabase: CloudDatabase {
             let fields = Dictionary(uniqueKeysWithValues: stored.record.allKeys().map { ($0, stored.record[$0] as Any) })
             return predicate.evaluate(with: fields)
         }
-        return Array(found.map(fetched).prefix(limit ?? .max))
+        let result = Array(found.map(fetched).prefix(limit ?? .max))
+        if let hook = duringQuery, hook.type == query.recordType {
+            duringQuery = nil
+            try await hook.action()
+        }
+        return result
     }
 
     func save(_ record: CKRecord) async throws {

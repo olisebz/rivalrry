@@ -105,6 +105,8 @@ struct UsernameFormView: View {
                     // Now online: load friend requests that were waiting for you.
                     try? await online.refresh(me: me, context: context)
                     dismiss()
+                    // After reinstalling or on a new phone your matches and groups come back.
+                    try? await online.syncAll(me: me, context: context)
                 }
             } catch OnlineError.noAccount {
                 errorMessage = "Sign in to iCloud in Settings to go online."

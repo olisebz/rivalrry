@@ -112,8 +112,11 @@ extension Rivalry {
         // Deleting a match cascades to its sets, shots, fight and participants.
         for match in try context.fetch(FetchDescriptor<Match>()) { context.delete(match) }
         for player in try context.fetch(FetchDescriptor<Player>()) { context.delete(player) }
+        for group in try context.fetch(FetchDescriptor<PlayerGroup>()) { context.delete(group) }
         for sport in try context.fetch(FetchDescriptor<CustomSport>()) { context.delete(sport) }
         for pending in try context.fetch(FetchDescriptor<PendingAction>()) { context.delete(pending) }
+        // Like a new phone: your online matches come back once you choose a username again.
+        for deleted in try context.fetch(FetchDescriptor<DeletedMatch>()) { context.delete(deleted) }
         try context.save()
     }
 }

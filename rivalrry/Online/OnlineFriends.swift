@@ -28,13 +28,15 @@ final class OnlineFriends {
     private(set) var myUserID: String?
     private(set) var requests: [FriendRequest] = []
     private var profiles: [String: OnlineProfile] = [:]
+    /// The last sync that was started, see `oneAtATime`.
+    @ObservationIgnored private var lastSync: Task<Void, any Error>?
 
     init(backend: any OnlineBackend) {
         self.backend = backend
     }
 
     /// App-wide instance, uses the same backend as the rest of the app.
-    static let shared = OnlineFriends(backend: InMemoryBackend.shared)
+    static let shared = OnlineFriends(backend: AppBackend.shared)
 
     /// "Friend requests" in S6, newest first. Their count is the badge on the "Requests" tab.
     var incoming: [Incoming] {
@@ -76,13 +78,38 @@ final class OnlineFriends {
     /// Loads requests and profiles, and makes sure every online friend exists as a local player.
     /// Does nothing before you have chosen a username.
     func refresh(me: Player, context: ModelContext) async throws {
-        guard let myUserID = me.cloudUserID else { return }
+        try await oneAtATime { try await self.load(me: me, context: context) }
+    }
+
+    /// Syncs run one after another. Two at the same time would send the same
+    /// things twice, and the slower one could bring back an older state.
+    func oneAtATime(_ sync: @escaping () async throws -> Void) async throws {
+        let previous = lastSync
+        let task = Task {
+            _ = await previous?.result
+            try await sync()
+        }
+        lastSync = task
+        try await task.value
+    }
+
+    /// Your data belongs to one iCloud account. If someone else is signed in on this phone, nothing is synced.
+    func checkAccount(of me: Player) async throws {
+        guard me.isAlive, let myUserID = me.cloudUserID else { return }
+        guard try await backend.currentUserID() == myUserID else { throw OnlineError.otherAccount }
+    }
+
+    /// `refresh` without waiting for other syncs, for use inside one.
+    func load(me: Player, context: ModelContext) async throws {
+        try await checkAccount(of: me)
+        guard me.isAlive, let myUserID = me.cloudUserID else { return }
         self.myUserID = myUserID
         requests = try await backend.friendRequests()
 
         let needed = Set(requests.filter { $0.status != .declined }.flatMap { [$0.fromUserID, $0.toUserID] })
             .subtracting([myUserID])
         for profile in try await backend.fetchProfiles(userIDs: Array(needed)) { profiles[profile.userID] = profile }
+        guard me.isAlive else { return }
         for userID in Self.friendUserIDs(me: myUserID, requests: requests) {
             if let profile = profiles[userID] { Self.upsertPlayer(profile, in: context) }
         }

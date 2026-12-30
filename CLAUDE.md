@@ -41,11 +41,11 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
         matches; deleting a sport deletes its matches.
 
 ## Where we stand
-- Phase 1, 2, 3, 4 and 5 are done. 444 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
+- Phase 1, 2, 3, 4 and 5 are done. 461 tests pass (`PhaseTwoDoneTests` / `PhaseThreeDoneTests` /
   `PhaseFourDoneTests` / `PhaseFiveDoneTests` check the "Done when" criteria; Phase 4's and 5's were agreed
   with the user, see below). The App Store release moved to the end of Phase 3b.
 - The paid Apple Developer account is active (team `AQPX39ZW7R`), Phase 3b has started. All online features run behind the
-  `OnlineBackend` protocol (`Online/OnlineBackend.swift`) on `InMemoryBackend`; there is no CloudKit yet.
+  `OnlineBackend` protocol (`Online/OnlineBackend.swift`) (`CloudKitBackend` on iPhones, `InMemoryBackend` with test users in the simulator).
   Everything that needs the account (signing, `CloudKitBackend`, push notifications incl. "Remind", S9
   "Notifications", Universal Links, "Delete Account", TestFlight) is **Phase 3b** in plan.md §8.
 - Phase 3b IDs: app `online.zenger.Rivalrry`, widget `online.zenger.Rivalrry.RivalWidget`, tests
@@ -84,10 +84,12 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   schema (done, imported into development) · 3 `CloudKitBackend`: profile, username, search (done) · 4 friend
   requests, answers, account links (done) · 5 matches, responses, deletion, friends' matches (done) · 6 groups (done) ·
   7 switch over: iPhones use CloudKit, debug builds in the simulator keep the test users with their own
-  store · 8 test with two devices. Then push, Universal Links, "Delete Account", TestFlight (plan.md §8).
+  store (done) · 8 test with two devices (done). Then push, Universal Links, "Delete Account", TestFlight (plan.md §8).
 - Built so far: `Online/CloudDatabase.swift` (`CloudDatabase` protocol, `PublicCloudDatabase`, `CloudRecord` with
-  the real creator, `OnlineError.translate`), `Online/CloudKitBackend.swift` (a complete `OnlineBackend`,
-  not used by the app until step 7). Tests use `FakeCloudDatabase` (`rivalrryTests/CloudKitProfileTests.swift`): one
+  the real creator, `OnlineError.translate`), `Online/CloudKitBackend.swift` (a complete `OnlineBackend`).
+  `Online/AppBackend.swift` picks the server: debug builds in the simulator use the test users and their own store
+  "TestUsers"; the launch argument `-cloudkit` uses CloudKit there too (sign in to iCloud in the simulator).
+  `TestAccount.remove` turns an old test account ("local-user") on an iPhone back into local data. Tests use `FakeCloudDatabase` (`rivalrryTests/CloudKitProfileTests.swift`): one
   `Server`, one database per user. Changing the username frees the old one. Search shows at most 50 users.
   Records you saved in the last 15 minutes are also fetched by name (`records(_:where:is:)` + `save`), because
   queries can miss them. A request can be answered only once. `fetchProfiles(userIDs:)` loads all friends at once.
@@ -99,8 +101,23 @@ iOS app (SwiftUI, SwiftData, iOS 17). Sources:
   Groups: `fetchGroups(knownIDs:)` looks up the groups on the phone directly, so a new one isn't deleted while
   searches lag behind. Member changes start from the server's current list (up to three attempts).
   `CloudKitSyncTests` runs the app's sync with two phones on one fake server.
-  Not yet run against the real server. Check in step 8: can an opponent save a response with a "delete self"
-  reference to someone else's match, and does deleting the match remove it?
+  Real servers take time: syncs run one after another (`OnlineFriends.oneAtATime`), and `MatchSync`/`GroupSync`
+  read the local data only after the download, with nothing waiting in between. After every `await` check
+  `isAlive` before touching a model. If another iCloud account is signed in, nothing syncs (`.otherAccount`).
+  Your own matches that are missing on the phone are downloaded again (reinstall, new phone, older backup, after
+  "Reset All Data"), once you choose a username. `DeletedMatch` remembers the ones you deleted here: always delete
+  matches with `MatchSync.deleteHere`, never `context.delete`, or they come back. Not restored, because they are only
+  on the phone: photos and `Local` matches (friends without an account, "Local only"). Checked on the real server.
+  Open: matches a friend logged come back after "Delete Sport" / "Delete Friend" (also before this change).
+  There is no text for `.otherAccount` yet.
+  Step 8, checked against the real server (development; iPhone + simulator with `-cloudkit`, two Apple Accounts):
+  username, search, friend request + accept, match + confirm, "Request deletion" + approve. An opponent can save
+  a response with a "delete self" reference to someone else's match, and deleting the match removes all its
+  responses; it disappears on both devices. Groups: create, a member who didn't create it renames it, leave
+  (gone for that member, still there for the others). Not tested on the real server: reject, changing a
+  confirmed match, Remind, "Link to Account", friends' matches (needs three accounts), adding/removing members.
+  Seen once, cause not confirmed: typing a score very fast right after tapping the field gave 99 instead of 17
+  (`ScoreStepper`, probably the "0" wasn't cleared yet).
 - `xcodebuild test -scheme rivalrry` doesn't work (the auto-generated scheme has no test action there): run
   the tests in Xcode, or from a temporary copy of the project with a test scheme.
 
